@@ -1,6 +1,7 @@
+import '@fontsource-variable/vazirmatn';
 import type { Metadata } from 'next';
 import './globals.css';
-import { AppShell } from '@/components/shell/AppShell';
+import { SessionGate } from '@/components/auth/SessionGate';
 
 export const metadata: Metadata = {
   title: 'پنل کافه',
@@ -11,7 +12,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
   return (
     <html lang="fa" dir="rtl">
       <body>
-        <AppShell>{children}</AppShell>
+        <SessionGate>{children}</SessionGate>
       </body>
     </html>
   );

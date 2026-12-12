@@ -44,6 +44,8 @@ model User {
   name          String
   phone         String?
   avatarUrl     String?
+  isActive      Boolean           @default(true)
+  sessions      Session[]
   globalRole    UserRole          @default(CUSTOMER)
   createdAt     DateTime          @default(now())
   updatedAt     DateTime          @updatedAt
@@ -58,10 +60,10 @@ model Cafe {
   name          String
   slug          String            @unique
   description   String?
-  address       String
-  latitude      Decimal           @db.Decimal(10, 8)
-  longitude     Decimal           @db.Decimal(11, 8)
-  phone         String
+  address       String?
+  latitude      Decimal?           @db.Decimal(10, 8)
+  longitude     Decimal?           @db.Decimal(11, 8)
+  phone         String?
   email         String
   imageUrl      String?
   isActive      Boolean           @default(true)
@@ -137,6 +139,7 @@ model Order {
 
   @@index([userId])
   @@index([cafeId])
+  @@index([cafeId, createdAt])
   @@index([status])
   @@index([createdAt])
 }
@@ -158,4 +161,18 @@ model OrderItem {
 
   @@index([orderId])
   @@index([productId])
+}
+
+model Session {
+  id          String   @id @default(uuid())
+  userId      String
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  refreshHash String   @unique
+  expiresAt   DateTime
+  revokedAt   DateTime?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([userId, revokedAt])
+  @@index([expiresAt])
 }

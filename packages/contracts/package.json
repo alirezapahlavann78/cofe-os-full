@@ -2,23 +2,28 @@
   "name": "@cafe/contracts",
   "version": "0.1.0",
   "private": true,
-  "type": "module",
+  "type": "commonjs",
   "sideEffects": false,
-  "files": ["dist"],
+  "files": [
+    "dist"
+  ],
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",
-      "import": "./dist/index.js"
+      "import": "./dist/index.js",
+      "default": "./dist/index.js"
     },
     "./orders": {
       "types": "./dist/orders.d.ts",
-      "import": "./dist/orders.js"
+      "import": "./dist/orders.js",
+      "default": "./dist/orders.js"
     },
     "./auth": {
       "types": "./dist/auth.d.ts",
-      "import": "./dist/auth.js"
+      "import": "./dist/auth.js",
+      "default": "./dist/auth.js"
     }
   },
   "scripts": {

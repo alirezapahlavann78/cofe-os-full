@@ -15,7 +15,7 @@ export const CurrentCafeMembership = createParamDecorator(
     return request.cafeMembership ? {
       cafeId: request.cafeMembership.cafeId,
       role: request.cafeMembership.role as CafeRole,
-      cafeName: request.cafeMembership.cafe?.name,
+      cafeName: request.cafeMembership.cafeName,
     } : undefined;
   },
 );

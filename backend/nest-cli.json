@@ -10,7 +10,7 @@
     "cafe-api": {
       "type": "application",
       "root": ".",
-      "entryFile": "main.ts",
+      "entryFile": "main",
       "sourceRoot": "src",
       "compilerOptions": {
         "tsConfigPath": "tsconfig.json"

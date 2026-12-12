@@ -68,7 +68,7 @@ describe('OrderCafeAuthorization', () => {
         orderService.getOrderById('order-from-cafe-b', 'cafe-a'),
       ).rejects.toThrow('Order not found');
       expect(mockPrisma.order.findFirst).toHaveBeenCalledWith(
-        expect.objectContaining({ where: { id: 'order-from-cafe-b', cafeId: 'cafe-a' } }),
+        expect.objectContaining({ where: { id: 'order-from-cafe-b', cafeId: 'cafe-a', deletedAt:null } }),
       );
     });
 
