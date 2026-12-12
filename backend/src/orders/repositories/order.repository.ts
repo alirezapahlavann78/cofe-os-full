@@ -1,8 +1,10 @@
-import { Injectable } from '@nestjs/common';
+import type { OrderQuery } from '@cafe/contracts/orders';
+import { ConflictException, Injectable } from '@nestjs/common';
 import { Prisma, Order, OrderStatus, OrderItem, User, Cafe } from '@prisma/client';
 import { Decimal } from '@prisma/client/runtime/library';
 
 import { PrismaService } from '../../prisma/prisma.service';
+import { midnight } from '../operational-day';
 
 export interface OrderWithRelations extends Order {
   user: Pick<User, 'id' | 'name' | 'email'> | null;
@@ -81,35 +83,37 @@ export class OrderRepository {
 
   async findByIdAndCafe(id: string, cafeId: string): Promise<OrderWithRelations | null> {
     return this.prisma.order.findFirst({
-      where: { id, cafeId, deletedAt:null },
+      where: { id, cafeId, deletedAt: null },
       include: this.orderInclude,
     });
   }
 
-  async findByCafe(
-    cafeId: string,
-    options: {
-      page: number;
-      limit: number;
-      status?: OrderStatus;
-      userId?: string;
-    },
-  ): Promise<PaginatedOrders> {
-    const { page, limit, status, userId } = options;
+  async findByCafe(cafeId: string, options: OrderQuery): Promise<PaginatedOrders> {
+    const { page, limit, status, paymentMethod, dateFrom, dateTo, sort } = options;
     const skip = (page - 1) * limit;
-
+    const term = options.search?.trim().replace(/[\\%_]/g, '\\$&');
+    const match = { contains: term, mode: 'insensitive' as const };
     const where: Prisma.OrderWhereInput = {
       cafeId,
       deletedAt: null,
-      ...(status && { status }),
-      ...(userId && { userId }),
+      status,
+      paymentMethod,
+      ...(term && {
+        OR: [{ id: match }, { user: { name: match } }, { items: { some: { productNameSnapshot: match } } }],
+      }),
+      ...((dateFrom || dateTo) && {
+        createdAt: {
+          gte: dateFrom ? midnight(dateFrom) : undefined,
+          lt: dateTo ? midnight(dateTo, 1) : undefined,
+        },
+      }),
     };
-
+    const direction = sort === 'oldest' ? 'asc' : 'desc';
     const [data, total] = await Promise.all([
       this.prisma.order.findMany({
         where,
         include: this.orderInclude,
-        orderBy: { createdAt: 'desc' },
+        orderBy: [{ createdAt: direction }, { id: direction }],
         skip,
         take: limit,
       }),
@@ -126,13 +130,20 @@ export class OrderRepository {
     id: string,
     cafeId: string,
     status: OrderStatus,
+    previousStatus: OrderStatus,
     rejectionReason?: string,
   ): Promise<OrderWithRelations> {
-    return this.prisma.order.update({
-      where: { id, cafeId, deletedAt:null },
-      data: { status, ...(rejectionReason && { rejectionReason }) },
-      include: this.orderInclude,
-    });
+    try {
+      return await this.prisma.order.update({
+        where: { id, cafeId, deletedAt: null, status: previousStatus },
+        data: { status, ...(rejectionReason && { rejectionReason }) },
+        include: this.orderInclude,
+      });
+    } catch (error) {
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2025')
+        throw new ConflictException();
+      throw error;
+    }
   }
 
   async getUserCafeMembership(userId: string, cafeId: string) {

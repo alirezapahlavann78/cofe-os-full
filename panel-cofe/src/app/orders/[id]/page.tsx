@@ -1,31 +1,101 @@
 'use client';
-
-import Link from 'next/link';
-import { ArrowRight, LoaderCircle } from 'lucide-react';
 import { useParams } from 'next/navigation';
+import Link from 'next/link';
+import { ArrowRight, Store, UserRound } from 'lucide-react';
+import type { OrderResponseDto as Order } from '@cafe/contracts/orders';
 import { useOrder } from '@/hooks/orders/useOrders';
-import { EmptyState, OrderDetail } from '@/components/orders/OrderViews';
+import {
+  OrderStatusBadge,
+  OrderActions,
+  PageHeader,
+  ErrorState,
+  LoadingSkeleton,
+  shortId,
+} from '@/components/orders/OrderViews';
+import { formatDateFa, toFa } from '@/lib/i18n';
+import { formatMoney } from '@/lib/money';
+import { PAYMENT_METHOD_LABELS } from '@/types/frontend';
 
-export default function OrderDetailPage() {
-  const params = useParams();
-  const id = String(params.id ?? '');
-  const { order, loading, error, reload } = useOrder(id);
-
-  if (loading) {
-    return <div className="grid place-items-center rounded-2xl border border-dashed border-slate-300 bg-white py-24 text-sm text-slate-500"><LoaderCircle className="animate-spin" size={22} /><span className="mr-2">در حال دریافت جزئیات سفارش...</span></div>;
-  }
-
-  if (error || !order) {
-    return <EmptyState title="سفارش پیدا نشد" description={error ?? 'سفارش درخواست‌شده وجود ندارد یا به آن دسترسی ندارید.'} />;
-  }
-
+function OrderDetailsPanel({ order: o }: { order: Order }) {
+  const money = (v: string) => formatMoney(v, o.currency);
   return (
-    <div className="space-y-6">
-      <div className="flex items-center justify-between gap-4">
-        <Link href="/orders" className="inline-flex items-center gap-2 text-sm font-bold text-slate-600 transition hover:text-slate-900"><ArrowRight size={17} /> بازگشت به سفارشات</Link>
-        <span className="text-xs font-bold text-slate-500">شناسه: {order.id}</span>
+    <>
+      <PageHeader
+        title={
+          <>
+            سفارش <bdi dir="ltr">#{shortId(o)}</bdi>
+          </>
+        }
+        subtitle={formatDateFa(o.createdAt)}
+      >
+        <OrderStatusBadge status={o.status} />
+      </PageHeader>
+      <div className="detail-grid">
+        <section className="surface padded">
+          <h2>اقلام سفارش</h2>
+          {o.items.map((item) => (
+            <div key={item.id} className="detail-line">
+              <div>
+                <strong>{item.productNameSnapshot}</strong>
+                <p>
+                  {toFa(item.quantity)} × {money(item.unitPriceSnapshot)}
+                </p>
+              </div>
+              <bdi>{money(item.subtotal)}</bdi>
+            </div>
+          ))}
+          <div className="receipt">
+            {[
+              ['جمع اقلام', o.subtotal],
+              ['تخفیف', o.discount],
+              ['هزینه ارسال', o.deliveryFee],
+              ['مبلغ نهایی', o.total],
+            ].map(([label, amount]) => (
+              <div key={label}>
+                {label}
+                <bdi>{money(amount)}</bdi>
+              </div>
+            ))}
+          </div>
+          <OrderActions order={o} />
+        </section>
+        <aside className="surface padded">
+          <h2>اطلاعات سفارش</h2>
+          <p>
+            <Store size={18} />
+            {o.cafeName}
+          </p>
+          <p>
+            <UserRound size={18} />
+            ثبت‌کننده: {o.customer?.name || '—'}
+          </p>
+          <p>روش پرداخت: {PAYMENT_METHOD_LABELS[o.paymentMethod]}</p>
+          <p>
+            شناسه: <bdi dir="ltr">{o.id}</bdi>
+          </p>
+          <p>آخرین تغییر: {formatDateFa(o.updatedAt)}</p>
+          {o.customerNote && <blockquote>یادداشت: {o.customerNote}</blockquote>}
+          {o.rejectionReason && <blockquote>دلیل رد: {o.rejectionReason}</blockquote>}
+        </aside>
       </div>
-      <OrderDetail order={order} onUpdated={reload} />
-    </div>
+    </>
+  );
+}
+export default function OrderDetailPage() {
+  const result = useOrder(String(useParams().id));
+  return (
+    <>
+      <Link href="/orders" className="back-link">
+        <ArrowRight size={16} />
+        فهرست سفارش‌ها
+      </Link>
+      {result.isError ? (
+        <ErrorState retry={result.refetch} />
+      ) : result.data ? (
+        <OrderDetailsPanel order={result.data} />
+      ) : (
+        <LoadingSkeleton />
+      )}
+    </>
   );
 }

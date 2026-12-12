@@ -165,6 +165,7 @@ export function SessionGate({ children }: { children: ReactNode }) {
         ? children
         : session.active && (
             <AppShell
+              key={`${session.user.id}:${session.active.cafeId}`}
               user={session.user}
               cafe={session.active}
               role={roleNames[session.active.role]}

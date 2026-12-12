@@ -1,33 +1,130 @@
 'use client';
-
-import { useState } from 'react';
-import { Plus, SlidersHorizontal } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { Search, SlidersHorizontal } from 'lucide-react';
+import { ORDER_STATUSES, PAYMENT_METHODS, type OrderQuery } from '@cafe/contracts/orders';
 import { useOrders } from '@/hooks/orders/useOrders';
-import type { OrderListFilters } from '@/types/frontend';
-import { EmptyState, OrderFilters, OrderPagination, OrderTable } from '@/components/orders/OrderViews';
+import { STATUS_CONFIG } from '@/lib/status';
+import { PAYMENT_METHOD_LABELS } from '@/types/frontend';
+import { toFa } from '@/lib/i18n';
+import {
+  OrderTable,
+  PageHeader,
+  LoadingSkeleton,
+  ErrorState,
+  OrderPagination,
+} from '@/components/orders/OrderViews';
 
-const initialFilters: OrderListFilters = { page: 1, limit: 20, status: 'ALL', paymentMethod: 'ALL', isDelivery: null };
-
-export default function OrdersPage() {
-  const [filters, setFilters] = useState<OrderListFilters>(initialFilters);
-  const { result, loading, error } = useOrders(filters);
-
-  const updateFilters = (next: OrderListFilters) => setFilters(next);
-  const resetFilters = () => setFilters(initialFilters);
-
+const initial: OrderQuery = { page: 1, limit: 15, sort: 'newest' };
+function OrderFilters({ query, change }: { query: OrderQuery; change: (q: OrderQuery) => void }) {
+  const [term, setTerm] = useState(query.search ?? '');
+  function patch(next: Partial<OrderQuery>) {
+    change({ ...query, ...next, page: 1 });
+  }
+  useEffect(() => {
+    if (term === (query.search ?? '')) return;
+    const timer = setTimeout(() => change({ ...query, search: term, page: 1 }), 320);
+    return () => clearTimeout(timer);
+  }, [change, term, query]);
   return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap items-end justify-between gap-4">
-        <div><p className="text-sm font-bold text-amber-700">مدیریت فروش</p><h1 className="mt-1 text-2xl font-black text-slate-900 sm:text-3xl">سفارشات</h1><p className="mt-2 text-sm text-slate-500">همه سفارشات کافه را ببینید، فیلتر کنید و وضعیت هر سفارش را به‌روز کنید.</p></div>
-        <button type="button" className="inline-flex items-center gap-2 rounded-xl bg-slate-900 px-4 py-2.5 text-sm font-bold text-white transition hover:bg-slate-800"><Plus size={17} /> ثبت سفارش جدید</button>
-      </div>
-
-      <div className="flex items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm"><div className="flex items-center gap-2 text-sm font-bold text-slate-800"><SlidersHorizontal size={18} className="text-amber-600" /> فیلترهای سفارشات</div><span className="text-xs text-slate-500">{result?.meta.total ?? '—'} نتیجه</span></div>
-
-      <OrderFilters filters={filters} onChange={updateFilters} onReset={resetFilters} />
-
-      {error && <div className="rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-bold text-red-700">{error}</div>}
-      {loading ? <div className="grid place-items-center rounded-2xl border border-dashed border-slate-300 bg-white py-24 text-sm text-slate-500">در حال دریافت سفارشات...</div> : result?.data.length ? <><OrderTable orders={result.data} /><OrderPagination meta={result.meta} onPage={(page) => updateFilters({ ...filters, page })} /></> : <EmptyState title="سفارشی پیدا نشد" description="در حال حاضر سفارشی با این فیلترها وجود ندارد. فیلترها را تغییر دهید یا سفارش جدیدی ثبت کنید." />}
+    <div className="filters surface">
+      <label className="filter-search">
+        <Search size={17} />
+        <input
+          aria-label="جستجو"
+          placeholder="شناسه، ثبت‌کننده یا محصول"
+          maxLength={100}
+          value={term}
+          onChange={(e) => setTerm(e.target.value)}
+        />
+      </label>
+      <select
+        aria-label="وضعیت"
+        value={query.status ?? ''}
+        onChange={(e) => patch({ status: (e.target.value as OrderQuery['status']) || undefined })}
+      >
+        <option value="">همه وضعیت‌ها</option>
+        {ORDER_STATUSES.map((s) => (
+          <option key={s} value={s}>
+            {STATUS_CONFIG[s].label}
+          </option>
+        ))}
+      </select>
+      <select
+        aria-label="روش پرداخت"
+        value={query.paymentMethod ?? ''}
+        onChange={(e) =>
+          patch({ paymentMethod: (e.target.value as OrderQuery['paymentMethod']) || undefined })
+        }
+      >
+        <option value="">همه روش‌های پرداخت</option>
+        {PAYMENT_METHODS.map((s) => (
+          <option key={s} value={s}>
+            {PAYMENT_METHOD_LABELS[s]}
+          </option>
+        ))}
+      </select>
+      <select
+        aria-label="مرتب‌سازی"
+        value={query.sort}
+        onChange={(e) => patch({ sort: e.target.value as OrderQuery['sort'] })}
+      >
+        <option value="newest">جدیدترین</option>
+        <option value="oldest">قدیمی‌ترین</option>
+      </select>
+      <label>
+        از تاریخ
+        <input
+          type="date"
+          max={query.dateTo}
+          value={query.dateFrom ?? ''}
+          onChange={(e) => patch({ dateFrom: e.target.value })}
+        />
+      </label>
+      <label>
+        تا تاریخ
+        <input
+          type="date"
+          min={query.dateFrom}
+          value={query.dateTo ?? ''}
+          onChange={(e) => patch({ dateTo: e.target.value })}
+        />
+      </label>
+      <button
+        className="op-btn"
+        onClick={() => {
+          setTerm('');
+          change(initial);
+        }}
+      >
+        <SlidersHorizontal size={16} />
+        حذف فیلترها
+      </button>
     </div>
+  );
+}
+export default function OrdersPage() {
+  const [query, setQuery] = useState(initial);
+  const result = useOrders(query);
+  return (
+    <>
+      <PageHeader title="سفارش‌ها" subtitle="جستجو و پیگیری سفارش‌های کافه" />
+      <OrderFilters query={query} change={setQuery} />
+      <section className="surface">
+        <div className="panel-title">
+          <h2>فهرست سفارش‌ها</h2>
+          {result.isSuccess && <span>{toFa(result.data.meta.total)} سفارش</span>}
+        </div>
+        {result.isError ? (
+          <ErrorState retry={result.refetch} />
+        ) : !result.data ? (
+          <LoadingSkeleton />
+        ) : (
+          <>
+            <OrderTable orders={result.data.data} />
+            <OrderPagination meta={result.data.meta} onPage={(page) => setQuery({ ...query, page })} />
+          </>
+        )}
+      </section>
+    </>
   );
 }

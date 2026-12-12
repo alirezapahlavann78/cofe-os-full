@@ -1,11 +1,11 @@
 import type { AuthUser, CafeRole } from '@cafe/contracts/auth';
-import { OrderStatus, PaymentMethod } from '@cafe/contracts/orders';
-import { Injectable, NotFoundException, ForbiddenException, BadRequestException } from '@nestjs/common';
+import { type OrderQuery, OrderStatus, PaymentMethod } from '@cafe/contracts/orders';
+import { ConflictException, Injectable, NotFoundException, ForbiddenException, BadRequestException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { Decimal } from '@prisma/client/runtime/library';
 
 import { OrderEventEmitter } from '../../events/order-events';
-import { canTransition, getValidNextStatuses } from '../policies/order-transition.policy';
+import { allowedStatuses, canTransition, getValidNextStatuses } from '../policies/order-transition.policy';
 import { OrderRepository, OrderWithItems } from '../repositories/order.repository';
 
 interface CreateOrderInput {
@@ -141,7 +141,7 @@ export class OrderService {
 
   async getOrdersByCafe(
     cafeId: string,
-    options: { page: number; limit: number; status?: OrderStatus; userId?: string },
+    options: OrderQuery,
   ) {
     return this.orderRepository.findByCafe(cafeId, options);
   }
@@ -153,12 +153,14 @@ export class OrderService {
     user: AuthUser,
     rejectionReason?: string,
     cafeRole?: CafeRole,
+    expectedStatus?: OrderStatus,
   ): Promise<OrderWithItems> {
     const order = await this.orderRepository.findByIdAndCafe(orderId, cafeId);
     if (!order) {
       throw new NotFoundException('Order not found');
     }
 
+    if (expectedStatus && order.status !== expectedStatus) throw new ConflictException();
     // Check permissions
     this.checkOrderPermissions(user, order, newStatus, cafeRole);
 
@@ -170,7 +172,9 @@ export class OrderService {
       );
     }
 
-    const updatedOrder = await this.orderRepository.updateStatus(orderId, cafeId, newStatus, rejectionReason);
+    const updatedOrder = await this.orderRepository.updateStatus(
+      orderId, cafeId, newStatus, order.status, newStatus === OrderStatus.REJECTED ? rejectionReason : undefined,
+    );
 
     // Emit event
     await this.emitStatusEvent(updatedOrder, order.status, newStatus);
@@ -191,13 +195,7 @@ export class OrderService {
 
     // Barista can only move: CONFIRMED -> PREPARING, PREPARING -> READY
     if (isBarista) {
-      const allowedTransitions: Array<[OrderStatus, OrderStatus]> = [
-        [OrderStatus.CONFIRMED, OrderStatus.PREPARING],
-        [OrderStatus.PREPARING, OrderStatus.READY],
-      ];
-      const isAllowed = allowedTransitions.some(
-        ([from, to]) => order.status === from && newStatus === to,
-      );
+      const isAllowed = allowedStatuses(order.status, role).includes(newStatus);
       if (!isAllowed) {
         throw new ForbiddenException('Barista can only move orders from CONFIRMED to PREPARING or PREPARING to READY');
       }
