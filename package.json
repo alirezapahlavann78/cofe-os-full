@@ -1,0 +1,21 @@
+{
+  "name": "cafe-platform",
+  "version": "0.1.0",
+  "private": true,
+  "workspaces": [
+    "panel-cofe",
+    "backend",
+    "packages/contracts"
+  ],
+  "scripts": {
+    "build": "npm run build --workspace @cafe/contracts && npm run build --workspace cafe-api && npm run build --workspace cafe-web",
+    "typecheck": "npm run typecheck --workspace @cafe/contracts && npm run typecheck --workspace cafe-api && npm run typecheck --workspace cafe-web",
+    "lint": "npm run lint --workspace cafe-api && npm run lint --workspace cafe-web",
+    "test": "npm run test --workspace cafe-api",
+    "prisma:validate": "npm run prisma:validate --workspace cafe-api",
+    "prisma:generate": "npm run prisma:generate --workspace cafe-api"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}

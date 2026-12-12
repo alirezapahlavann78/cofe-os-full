@@ -1,0 +1,161 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  CUSTOMER
+  CAFE_OWNER
+  CAFE_MANAGER
+  BARISTA
+  CAFE_STAFF
+}
+
+enum OrderStatus {
+  PENDING
+  CONFIRMED
+  PREPARING
+  READY
+  OUT_FOR_DELIVERY
+  DELIVERED
+  COMPLETED
+  CANCELLED
+  REJECTED
+}
+
+enum PaymentMethod {
+  ONLINE
+  CASH
+  WALLET
+  SNAPP_PAY
+  TARA
+  OTHER
+}
+
+model User {
+  id            String            @id @default(cuid())
+  externalId    String?           @unique
+  email         String            @unique
+  passwordHash  String
+  name          String
+  phone         String?
+  avatarUrl     String?
+  globalRole    UserRole          @default(CUSTOMER)
+  createdAt     DateTime          @default(now())
+  updatedAt     DateTime          @updatedAt
+  deletedAt     DateTime?
+
+  cafeMemberships CafeMembership[]
+  orders        Order[]           @relation("UserOrders")
+}
+
+model Cafe {
+  id            String            @id @default(cuid())
+  name          String
+  slug          String            @unique
+  description   String?
+  address       String
+  latitude      Decimal           @db.Decimal(10, 8)
+  longitude     Decimal           @db.Decimal(11, 8)
+  phone         String
+  email         String
+  imageUrl      String?
+  isActive      Boolean           @default(true)
+  openingHours  Json              // { "mon": { "open": "08:00", "close": "22:00" }, ... }
+  createdAt     DateTime          @default(now())
+  updatedAt     DateTime          @updatedAt
+  deletedAt     DateTime?
+
+  memberships   CafeMembership[]
+  products      Product[]
+  orders        Order[]
+}
+
+model CafeMembership {
+  id        String    @id @default(cuid())
+  userId    String
+  cafeId    String
+  role      UserRole
+  isActive  Boolean   @default(true)
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  cafe      Cafe      @relation(fields: [cafeId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, cafeId])
+  @@index([cafeId])
+}
+
+model Product {
+  id              String       @id @default(cuid())
+  cafeId          String
+  name            String
+  description     String?
+  basePrice       Decimal      @db.Decimal(10, 2)
+  imageUrl        String?
+  category        String
+  isAvailable     Boolean      @default(true)
+  preparationTime Int          @default(10) // minutes
+  sortOrder       Int          @default(0)
+  createdAt       DateTime     @default(now())
+  updatedAt       DateTime     @updatedAt
+  deletedAt       DateTime?
+
+  cafe            Cafe         @relation(fields: [cafeId], references: [id], onDelete: Cascade)
+  orderItems      OrderItem[]
+
+  @@index([cafeId])
+  @@index([category])
+}
+
+model Order {
+  id                      String        @id @default(cuid())
+  userId                  String
+  cafeId                  String
+  status                  OrderStatus   @default(PENDING)
+  subtotal                Decimal       @db.Decimal(10, 2)
+  discount                Decimal       @db.Decimal(10, 2) @default(0)
+  deliveryFee             Decimal       @db.Decimal(10, 2) @default(0)
+  total                   Decimal       @db.Decimal(10, 2)
+  currency                String        @default("USD")
+  paymentMethod           PaymentMethod
+  customerNote            String?
+  estimatedPreparationTime Int          @default(0)
+  rejectionReason         String?
+  createdAt               DateTime      @default(now())
+  updatedAt               DateTime      @updatedAt
+  deletedAt               DateTime?
+
+  user                    User          @relation("UserOrders", fields: [userId], references: [id], onDelete: Restrict)
+  cafe                    Cafe          @relation(fields: [cafeId], references: [id], onDelete: Restrict)
+  items                   OrderItem[]
+
+  @@index([userId])
+  @@index([cafeId])
+  @@index([status])
+  @@index([createdAt])
+}
+
+model OrderItem {
+  id                   String     @id @default(cuid())
+  orderId              String
+  productId            String
+  productNameSnapshot  String
+  productImageSnapshot String?
+  unitPriceSnapshot    Decimal    @db.Decimal(10, 2)
+  quantity             Int
+  modifiersSnapshot    Json       @default("[]")
+  subtotal             Decimal    @db.Decimal(10, 2)
+  createdAt            DateTime   @default(now())
+
+  order                Order      @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  product              Product    @relation(fields: [productId], references: [id], onDelete: Restrict)
+
+  @@index([orderId])
+  @@index([productId])
+}
