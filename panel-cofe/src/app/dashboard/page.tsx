@@ -1,64 +1,206 @@
 'use client';
-
 import Link from 'next/link';
-import { useEffect, useMemo, useState } from 'react';
-import { ArrowUpRight, Clock3, ShoppingBasket, TrendingUp, UsersRound } from 'lucide-react';
-import { ordersRepository } from '@/lib/orders/client';
-import { formatMoney } from '@/lib/money';
-import type { OrderListResultVm } from '@/types/frontend';
-import { OrderTable } from '@/components/orders/OrderViews';
+import {
+  ArrowUpLeft,
+  ClipboardList,
+  Clock3,
+  Coffee,
+  PackageCheck,
+  AlertTriangle,
+  ChefHat,
+  type LucideIcon,
+} from 'lucide-react';
+import type { DashboardSummary } from '@cafe/contracts/orders';
+import {
+  PageHeader,
+  OrderTable,
+  LoadingSkeleton,
+  EmptyState,
+  ErrorState,
+} from '@/components/orders/OrderViews';
+import { useSummary, useOrders } from '@/hooks/orders/useOrders';
+import { formatTimeFa, toFa } from '@/lib/i18n';
 
-export default function DashboardPage() {
-  const [result, setResult] = useState<OrderListResultVm | null>(null);
-  const [failed,setFailed] = useState(false);
-  const [loading, setLoading] = useState(true);
-
-  useEffect(() => {
-    let active = true;
-    void ordersRepository.list({ page: 1, limit: 8 }).then((data) => {
-      if (active) setResult(data);
-    }).catch(()=>{if(active)setFailed(true);}).finally(() => {
-      if (active) setLoading(false);
-    });
-    return () => { active = false; };
-  }, []);
-
-  const stats = useMemo(() => {
-    const orders = result?.data ?? [];
-    const revenue = orders.reduce((sum, order) => sum + Number(order.total || 0), 0);
-    const pending = orders.filter((order) => ['PENDING', 'CONFIRMED', 'PREPARING', 'READY'].includes(order.status)).length;
-    return { revenue, pending, total: result?.meta.total ?? 0 };
-  }, [result]);
-
-  if(failed)return <p role="alert">دریافت سفارشات انجام نشد. لطفاً دوباره تلاش کنید.</p>;
+function DashboardStatCard({
+  icon: Icon,
+  label,
+  count,
+  tone,
+  href,
+}: {
+  icon: LucideIcon;
+  label: string;
+  count: number;
+  tone: string;
+  href: string;
+}) {
   return (
-    <div className="space-y-7">
-      <div className="flex flex-wrap items-end justify-between gap-4">
-        <div><p className="text-sm font-bold text-amber-700">نمای کلی</p><h1 className="mt-1 text-2xl font-black text-slate-900 sm:text-3xl">داشبورد مدیریت</h1><p className="mt-2 text-sm text-slate-500">عملکرد امروز کافه و تازه‌ترین سفارشات را اینجا دنبال کنید.</p></div>
-        <Link href="/orders" className="inline-flex items-center gap-2 rounded-xl bg-slate-900 px-4 py-2.5 text-sm font-bold text-white transition hover:bg-slate-800">مشاهده همه سفارشات <ArrowUpRight size={16} /></Link>
+    <Link className={`surface stat ${tone}`} href={href}>
+      <i>
+        <Icon size={22} />
+      </i>
+      <div>
+        <p>{label}</p>
+        <b>{toFa(count)}</b>
       </div>
-
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <DashboardStat icon={TrendingUp} label="درآمد سفارشات اخیر" value={formatMoney(String(stats.revenue))} hint={`${stats.total} سفارش ثبت‌شده`} tone="amber" />
-        <DashboardStat icon={ShoppingBasket} label="سفارشات فعال" value={String(stats.pending)} hint="نیازمند پیگیری" tone="blue" />
-        <DashboardStat icon={UsersRound} label="مشتریان امروز" value={String(new Set(result?.data.map((order) => order.customer?.id).filter(Boolean)).size)} hint="مشتریان یکتا" tone="violet" />
-        <DashboardStat icon={Clock3} label="میانگین آماده‌سازی" value="۱۸ دقیقه" hint="بر اساس سفارشات اخیر" tone="emerald" />
-      </div>
-
-      <div className="rounded-2xl border border-slate-200 bg-white shadow-sm">
-        <div className="flex items-center justify-between border-b border-slate-100 px-5 py-4 sm:px-6"><div><h2 className="text-base font-black text-slate-900">تازه‌ترین سفارشات</h2><p className="mt-1 text-xs text-slate-500">آخرین سفارشات ثبت‌شده در کافه</p></div><Link href="/orders" className="text-sm font-bold text-amber-700 hover:text-amber-800">مشاهده همه</Link></div>
-        {loading ? <div className="grid place-items-center py-20 text-sm text-slate-500">در حال دریافت سفارشات...</div> : <OrderTable orders={result?.data ?? []} compact />}
-      </div>
-
-      <div className="grid gap-6 xl:grid-cols-3">
-        <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm xl:col-span-2"><div className="flex items-center justify-between"><div><h2 className="text-base font-black text-slate-900">وضعیت سفارشات</h2><p className="mt-1 text-xs text-slate-500">توزیع سفارشات بر اساس وضعیت</p></div></div><div className="mt-6 space-y-4">{(['PENDING', 'CONFIRMED', 'PREPARING', 'READY', 'OUT_FOR_DELIVERY', 'COMPLETED'] as const).map((status) => { const count = result?.data.filter((order) => order.status === status).length ?? 0; const percentage = result?.data.length ? Math.round((count / result.data.length) * 100) : 0; return <div key={status}><div className="mb-2 flex justify-between text-xs font-bold text-slate-600"><span>{status}</span><span>{count} سفارش · {percentage}%</span></div><div className="h-2.5 overflow-hidden rounded-full bg-slate-100"><div className="h-full rounded-full bg-amber-500" style={{ width: `${percentage}%` }} /></div></div>; })}</div></div>
-        <div className="rounded-2xl border border-slate-200 bg-gradient-to-b from-slate-900 to-slate-800 p-5 text-white shadow-sm"><div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-white/10 text-amber-300"><ShoppingBasket size={20} /></div><h2 className="mt-5 text-lg font-black">فروش امروز رو به رشد است</h2><p className="mt-2 text-sm leading-7 text-slate-300">با پیگیری سریع سفارشات در حال آماده‌سازی، تجربه مشتری را بهتر و زمان تحویل را کوتاه‌تر کنید.</p><div className="mt-8 rounded-xl bg-white/10 p-4"><div className="text-xs text-slate-300">سفارشات آماده تحویل</div><div className="mt-1 text-2xl font-black text-amber-300">{result?.data.filter((order) => order.status === 'READY').length ?? 0}</div></div><Link href="/orders" className="mt-6 inline-flex items-center gap-2 text-sm font-bold text-white"><span>رفتن به سفارشات</span><ArrowUpRight size={16} /></Link></div>
-      </div>
-    </div>
+      <ArrowUpLeft size={17} />
+    </Link>
   );
 }
-
-function DashboardStat({ icon: Icon, label, value, hint, tone }: { icon: React.ElementType; label: string; value: string; hint: string; tone: 'amber' | 'blue' | 'violet' | 'emerald' }) {
-  const tones = { amber: 'bg-amber-50 text-amber-600', blue: 'bg-blue-50 text-blue-600', violet: 'bg-violet-50 text-violet-600', emerald: 'bg-emerald-50 text-emerald-600' };
-  return <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm"><div className="flex items-start justify-between"><span className={`flex h-10 w-10 items-center justify-center rounded-xl ${tones[tone]}`}><Icon size={20} /></span><span className="rounded-full bg-emerald-50 px-2 py-1 text-[10px] font-bold text-emerald-700">+۱۲٪</span></div><div className="mt-5"><div className="text-xs font-bold text-slate-500">{label}</div><div className="mt-1 text-2xl font-black text-slate-900">{value}</div><div className="mt-1 text-xs text-slate-400">{hint}</div></div></div>;
+function Distribution({ data }: { data: DashboardSummary }) {
+  const d = data.distribution;
+  const parts: [string, number, string][] = [
+    ['در جریان', d.PENDING + d.CONFIRMED + d.PREPARING + d.OUT_FOR_DELIVERY + d.DELIVERED, '#cf6738'],
+    ['آماده', d.READY, '#e4ad56'],
+    ['تکمیل شده', d.COMPLETED, '#338671'],
+    ['لغو یا رد شده', d.CANCELLED + d.REJECTED, '#ac6772'],
+  ];
+  let offset = 0;
+  const segments = parts.map(([, n, color]) => {
+    const start = offset;
+    offset += (100 * n) / (data.today || 1);
+    return `${color} ${start}% ${offset}%`;
+  });
+  return (
+    <section className="surface visual">
+      <div className="panel-title">
+        <h2>وضعیت سفارش‌های امروز</h2>
+      </div>
+      <div className="distribution">
+        <div
+          className="donut"
+          style={{ background: data.today ? `conic-gradient(${segments.join(',')})` : '#f1eeeb' }}
+        >
+          <div>
+            <b>{toFa(data.today)}</b>سفارش
+          </div>
+        </div>
+        <ul>
+          {parts.map(([name, count, color]) => (
+            <li key={name}>
+              <i style={{ background: color }} />
+              {name}
+              <strong>{toFa(count)}</strong>
+            </li>
+          ))}
+        </ul>
+      </div>
+    </section>
+  );
+}
+function Activity({ hourly }: { hourly: number[] }) {
+  const max = Math.max(...hourly);
+  const peak = hourly.indexOf(max);
+  return (
+    <section className="surface visual">
+      <div className="panel-title">
+        <h2>روند سفارش‌های امروز</h2>
+        {max > 0 && <span>اوج سفارش‌ها: ساعت {toFa(peak)}</span>}
+      </div>
+      {max === 0 ? (
+        <EmptyState title="امروز هنوز سفارشی ثبت نشده است" />
+      ) : (
+        <div className="activity" dir="ltr">
+          {hourly.map((value, hour) => (
+            <div key={hour} title={`ساعت ${toFa(hour)}: ${toFa(value)} سفارش`}>
+              <i style={{ height: `${(value * 82) / max}%` }} className={value === max ? 'peak' : ''}>
+                {value > 0 && <b>{toFa(value)}</b>}
+              </i>
+              <small>{hour % 3 === 0 ? toFa(String(hour).padStart(2, '0')) : ''}</small>
+            </div>
+          ))}
+        </div>
+      )}
+    </section>
+  );
+}
+function Overview({ data }: { data: DashboardSummary }) {
+  const { queue: q } = data;
+  return (
+    <>
+      <div className="stats">
+        <DashboardStatCard
+          href="/orders"
+          label="سفارش‌های امروز"
+          count={data.today}
+          icon={ClipboardList}
+          tone="today"
+        />
+        <DashboardStatCard
+          href="/kitchen"
+          label="در انتظار تأیید"
+          count={q.PENDING}
+          icon={Clock3}
+          tone="PENDING"
+        />
+        <DashboardStatCard
+          href="/kitchen"
+          label="در حال آماده‌سازی"
+          count={q.PREPARING}
+          icon={Coffee}
+          tone="PREPARING"
+        />
+        <DashboardStatCard
+          href="/kitchen"
+          label="آماده تحویل"
+          count={q.READY}
+          icon={PackageCheck}
+          tone="READY"
+        />
+      </div>
+      <Link href="/kitchen" className="queue-link">
+        <ChefHat size={19} />
+        <strong>{toFa(q.PENDING + q.CONFIRMED + q.PREPARING + q.READY)} سفارش در برد</strong>
+        <span>{toFa(q.CONFIRMED)} تأیید شده</span>
+        {data.overdue > 0 && (
+          <b>
+            <AlertTriangle size={16} />
+            {toFa(data.overdue)} سفارش با تأخیر
+          </b>
+        )}
+        <em>
+          مشاهده برد <ArrowUpLeft size={15} />
+        </em>
+      </Link>
+      <div className="visuals">
+        <Activity hourly={data.hourly} />
+        <Distribution data={data} />
+      </div>
+    </>
+  );
+}
+export default function DashboardPage() {
+  const summary = useSummary();
+  const recent = useOrders({ page: 1, limit: 6, sort: 'newest' });
+  return (
+    <>
+      <PageHeader title="داشبورد عملیات" subtitle="خوش آمدید! وضعیت امروز کافه و صف‌های جاری را دنبال کنید.">
+        {summary.isSuccess && (
+          <small className="last-sync">آخرین بررسی {formatTimeFa(summary.data.asOf)}</small>
+        )}
+      </PageHeader>
+      {summary.isError ? (
+        <ErrorState retry={summary.refetch} />
+      ) : summary.data ? (
+        <Overview data={summary.data} />
+      ) : (
+        <LoadingSkeleton />
+      )}
+      <section className="surface">
+        <div className="panel-title">
+          <h2>تازه‌ترین سفارش‌ها</h2>
+          <Link href="/orders">
+            همه سفارش‌ها <ArrowUpLeft size={16} />
+          </Link>
+        </div>
+        {recent.isError ? (
+          <ErrorState retry={recent.refetch} />
+        ) : recent.data ? (
+          <OrderTable orders={recent.data.data} />
+        ) : (
+          <LoadingSkeleton />
+        )}
+      </section>
+    </>
+  );
 }

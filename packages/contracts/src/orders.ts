@@ -1,13 +1,13 @@
 export const OrderStatus = {
-  PENDING: "PENDING",
-  CONFIRMED: "CONFIRMED",
-  PREPARING: "PREPARING",
-  READY: "READY",
-  OUT_FOR_DELIVERY: "OUT_FOR_DELIVERY",
-  DELIVERED: "DELIVERED",
-  COMPLETED: "COMPLETED",
-  CANCELLED: "CANCELLED",
-  REJECTED: "REJECTED",
+  PENDING: 'PENDING',
+  CONFIRMED: 'CONFIRMED',
+  PREPARING: 'PREPARING',
+  READY: 'READY',
+  OUT_FOR_DELIVERY: 'OUT_FOR_DELIVERY',
+  DELIVERED: 'DELIVERED',
+  COMPLETED: 'COMPLETED',
+  CANCELLED: 'CANCELLED',
+  REJECTED: 'REJECTED',
 } as const;
 
 export const ORDER_STATUSES = [
@@ -25,12 +25,12 @@ export const ORDER_STATUSES = [
 export type OrderStatus = (typeof ORDER_STATUSES)[number];
 
 export const PaymentMethod = {
-  ONLINE: "ONLINE",
-  CASH: "CASH",
-  WALLET: "WALLET",
-  SNAPP_PAY: "SNAPP_PAY",
-  TARA: "TARA",
-  OTHER: "OTHER",
+  ONLINE: 'ONLINE',
+  CASH: 'CASH',
+  WALLET: 'WALLET',
+  SNAPP_PAY: 'SNAPP_PAY',
+  TARA: 'TARA',
+  OTHER: 'OTHER',
 } as const;
 
 export const PAYMENT_METHODS = [
@@ -65,6 +65,8 @@ export interface OrderItem {
 }
 
 export interface Order {
+  allowedStatuses?: OrderStatus[];
+  rejectionReason?: string | null;
   id: string;
   userId: string;
   cafeId: string;
@@ -82,7 +84,7 @@ export interface Order {
   createdAt: string;
   updatedAt: string;
   orderNumber?: string;
-  paymentStatus?: "PAID" | "CASH" | "PENDING";
+  paymentStatus?: 'PAID' | 'CASH' | 'PENDING';
   completedAt?: string | null;
 }
 
@@ -127,8 +129,31 @@ export interface CreateOrderDto {
 }
 
 export interface UpdateOrderStatusDto {
+  expectedStatus?: OrderStatus;
   status: OrderStatus;
   rejectionReason?: string;
 }
 
 export type OrderResponseDto = OrderListItem;
+
+export const OPERATIONS_ZONE = 'Asia/Tehran';
+export const KITCHEN_STATUSES = ['PENDING', 'CONFIRMED', 'PREPARING', 'READY'] as const;
+export interface OrderQuery {
+  page: number;
+  limit: number;
+  search?: string;
+  status?: OrderStatus;
+  dateFrom?: string;
+  dateTo?: string;
+  sort?: 'newest' | 'oldest';
+  paymentMethod?: PaymentMethod;
+  cafeId?: string;
+}
+export interface DashboardSummary {
+  asOf: string;
+  today: number;
+  hourly: number[];
+  distribution: Record<OrderStatus, number>;
+  queue: Record<(typeof KITCHEN_STATUSES)[number], number>;
+  overdue: number;
+}

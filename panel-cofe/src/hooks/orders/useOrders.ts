@@ -1,59 +1,33 @@
 'use client';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import type { OrderQuery, OrderResponseDto, UpdateOrderStatusDto } from '@cafe/contracts/orders';
+import { ordersRepository as api } from '@/lib/orders/client';
 
-import { useCallback, useEffect, useState } from 'react';
-import { ordersRepository } from '@/lib/orders/client';
-import type { OrderListFilters, OrderListResultVm, OrderDetailVm } from '@/types/frontend';
-import type { UpdateOrderStatusDto } from '@cafe/contracts';
-
-export function useOrders(filters: OrderListFilters) {
-  const [result, setResult] = useState<OrderListResultVm | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-  const filterKey = JSON.stringify(filters);
-
-  const reload = useCallback(async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      setResult(await ordersRepository.list(JSON.parse(filterKey) as OrderListFilters));
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'خطا در دریافت سفارشات');
-    } finally {
-      setLoading(false);
-    }
-  }, [filterKey]);
-
-  useEffect(() => {
-    void reload();
-  }, [reload]);
-
-  return { result, loading, error, reload };
+// The provider is mounted for exactly one authenticated user and cafe.
+export const POLL_MS = 10000;
+export function useOrders(filters: OrderQuery) {
+  return useQuery({
+    queryKey: ['operations', 'orders', filters],
+    queryFn: () => api.list(filters),
+    refetchInterval: POLL_MS,
+  });
 }
-
 export function useOrder(id: string) {
-  const [order, setOrder] = useState<OrderDetailVm | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-
-  const reload = useCallback(async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      setOrder(await ordersRepository.get(id));
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'خطا در دریافت سفارش');
-    } finally {
-      setLoading(false);
-    }
-  }, [id]);
-
-  useEffect(() => {
-    void reload();
-  }, [reload]);
-
-  return { order, loading, error, reload };
+  return useQuery({
+    queryKey: ['operations', 'detail', id],
+    queryFn: () => api.get(id),
+    refetchInterval: POLL_MS,
+  });
 }
-
-export async function changeOrderStatus(id: string, input: UpdateOrderStatusDto) {
-  return ordersRepository.updateStatus(id, input);
+export function useSummary() {
+  return useQuery({ queryKey: ['operations', 'summary'], queryFn: api.summary, refetchInterval: POLL_MS });
+}
+export function useTransition(order: OrderResponseDto) {
+  const cache = useQueryClient();
+  return useMutation({
+    mutationFn: (input: UpdateOrderStatusDto) => api.updateStatus(order.id, input),
+    retry: false,
+    onSuccess: (updated) => cache.setQueryData(['operations', 'detail', order.id], updated),
+    onSettled: () => cache.invalidateQueries({ queryKey: ['operations'] }),
+  });
 }

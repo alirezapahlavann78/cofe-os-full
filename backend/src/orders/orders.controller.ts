@@ -1,5 +1,11 @@
 import type { AuthUser, CafeRole } from '@cafe/contracts/auth';
-import { OrderStatus } from '@cafe/contracts/orders';
+import {
+  OrderStatus,
+  type Money,
+  type OrderItem,
+  type OrderListResponseDto,
+  type OrderResponseDto,
+} from '@cafe/contracts/orders';
 import {
   BadRequestException,
   Controller,
@@ -18,10 +24,10 @@ import { CurrentCafe, CurrentCafeMembership } from '../common/decorators/current
 import { CurrentUser } from '../common/decorators/current-user.decorator';
 import { Roles } from '../common/decorators/roles.decorator';
 
-import { OrderResponseDto, OrderListResponseDto } from './dto/order-response.dto';
-import { CreateOrderDto, UpdateOrderStatusDto } from './dto/order.dto';
+import { OrderQueryDto, CreateOrderDto, UpdateOrderStatusDto } from './dto/order.dto';
+import { allowedStatuses } from './policies/order-transition.policy';
+import type { OrderWithItems } from './repositories/order.repository';
 import { OrderService } from './services/order.service';
-
 
 @ApiTags('Orders')
 @ApiBearerAuth()
@@ -50,7 +56,7 @@ export class OrdersController {
       estimatedPreparationTime: dto.estimatedPreparationTime,
     });
 
-    return this.mapToResponse(order);
+    return this.mapToListItem(order, user.roles[0]);
   }
 
   @Get()
@@ -62,19 +68,12 @@ export class OrdersController {
   async listOrders(
     @CurrentUser() user: AuthUser,
     @CurrentCafe() cafeId: string,
-    @Query('page') page = 1,
-    @Query('limit') limit = 20,
-    @Query('status') status?: OrderStatus,
+    @Query() query: OrderQueryDto,
   ): Promise<OrderListResponseDto> {
-    if(!Number.isSafeInteger(Number(page))||Number(page)<1||!Number.isSafeInteger(Number(limit))||Number(limit)<1||(status!==undefined&&!Object.values(OrderStatus).includes(status)))throw new BadRequestException();
-    const result = await this.orderService.getOrdersByCafe(cafeId, {
-      page: Number(page),
-      limit: Math.min(Number(limit), 100),
-      status,
-    });
-
+    if (query.dateFrom && query.dateTo && query.dateFrom > query.dateTo) throw new BadRequestException();
+    const result = await this.orderService.getOrdersByCafe(cafeId, query);
     return {
-      data: result.data.map((order: any) => this.mapToListItem(order)),
+      data: result.data.map((order) => this.mapToListItem(order, user.roles[0])),
       meta: result.meta,
     };
   }
@@ -88,7 +87,7 @@ export class OrdersController {
     @CurrentCafe() cafeId: string,
   ): Promise<OrderResponseDto> {
     const order = await this.orderService.getOrderById(id, cafeId);
-    return this.mapToResponse(order);
+    return this.mapToListItem(order, user.roles[0]);
   }
 
   @Patch(':id/status')
@@ -101,30 +100,38 @@ export class OrdersController {
     @CurrentCafe() cafeId: string,
     @CurrentCafeMembership() membership?: { role: CafeRole },
   ): Promise<OrderResponseDto> {
-    const order = await this.orderService.updateOrderStatus(id, cafeId, dto.status, user, dto.rejectionReason, membership?.role);
-    return this.mapToResponse(order);
+    const order = await this.orderService.updateOrderStatus(
+      id,
+      cafeId,
+      dto.status,
+      user,
+      dto.rejectionReason,
+      membership?.role,
+      dto.expectedStatus,
+    );
+    return this.mapToListItem(order, user.roles[0]);
   }
 
-  private mapToResponse(order: any): OrderResponseDto {
+  private mapToListItem(order: OrderWithItems, role: CafeRole): OrderResponseDto {
     return {
       id: order.id,
       userId: order.userId,
       cafeId: order.cafeId,
       cafeName: order.cafe?.name ?? '',
-      items: order.items.map((item: any) => ({
+      items: order.items.map((item) => ({
         id: item.id,
         productId: item.productId,
         productNameSnapshot: item.productNameSnapshot,
         productImageSnapshot: item.productImageSnapshot,
-        unitPriceSnapshot: item.unitPriceSnapshot.toString(),
+        unitPriceSnapshot: item.unitPriceSnapshot.toString() as Money,
         quantity: item.quantity,
-        modifiersSnapshot: item.modifiersSnapshot,
-        subtotal: item.subtotal.toString(),
+        modifiersSnapshot: item.modifiersSnapshot as unknown as OrderItem['modifiersSnapshot'],
+        subtotal: item.subtotal.toString() as Money,
       })),
-      subtotal: order.subtotal.toString(),
-      discount: order.discount.toString(),
-      deliveryFee: order.deliveryFee.toString(),
-      total: order.total.toString(),
+      subtotal: order.subtotal.toString() as Money,
+      discount: order.discount.toString() as Money,
+      deliveryFee: order.deliveryFee.toString() as Money,
+      total: order.total.toString() as Money,
       currency: order.currency,
       paymentMethod: order.paymentMethod,
       status: order.status,
@@ -132,13 +139,8 @@ export class OrdersController {
       estimatedPreparationTime: order.estimatedPreparationTime,
       createdAt: order.createdAt.toISOString(),
       updatedAt: order.updatedAt.toISOString(),
-    };
-  }
-
-  private mapToListItem(order: any): any {
-    const response = this.mapToResponse(order);
-    return {
-      ...response,
+      allowedStatuses: allowedStatuses(order.status, role),
+      rejectionReason: order.rejectionReason,
       customer: {
         id: order.user?.id ?? '',
         name: order.user?.name ?? '',

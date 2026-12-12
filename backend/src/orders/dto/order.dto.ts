@@ -1,6 +1,19 @@
-import { OrderStatus, PaymentMethod, Money } from '@cafe/contracts/orders';
+import { type OrderQuery, OrderStatus, PaymentMethod, Money } from '@cafe/contracts/orders';
 import { Type } from 'class-transformer';
-import { IsString, Matches, IsInt, IsOptional, IsArray, ValidateNested, IsEnum, Min } from 'class-validator';
+import {
+  Max,
+  MaxLength,
+  IsIn,
+  IsDateString,
+  IsString,
+  Matches,
+  IsInt,
+  IsOptional,
+  IsArray,
+  ValidateNested,
+  IsEnum,
+  Min,
+} from 'class-validator';
 
 export class CreateOrderItemDto {
   @IsString()
@@ -60,10 +73,23 @@ export class CreateOrderDto {
 }
 
 export class UpdateOrderStatusDto {
+  @IsOptional() @IsEnum(OrderStatus) expectedStatus?: OrderStatus;
   @IsEnum(OrderStatus)
   status!: OrderStatus;
 
   @IsOptional()
   @IsString()
+  @MaxLength(500)
   rejectionReason?: string;
+}
+export class OrderQueryDto implements OrderQuery {
+  @Type(() => Number) @IsInt() @Min(1) @Max(1000000) page = 1;
+  @Type(() => Number) @IsInt() @Min(1) @Max(100) limit = 20;
+  @IsOptional() @IsString() @MaxLength(100) search?: string;
+  @IsOptional() @IsString() cafeId?: string;
+  @IsOptional() @IsEnum(OrderStatus) status?: OrderStatus;
+  @IsOptional() @IsEnum(PaymentMethod) paymentMethod?: PaymentMethod;
+  @IsOptional() @IsIn(['newest', 'oldest']) sort?: 'newest' | 'oldest';
+  @IsOptional() @Matches(/^\d{4}-\d\d-\d\d$/) @IsDateString({ strict: true }) dateFrom?: string;
+  @IsOptional() @Matches(/^\d{4}-\d\d-\d\d$/) @IsDateString({ strict: true }) dateTo?: string;
 }

@@ -1,3 +1,4 @@
+import type { CafeRole } from '@cafe/contracts/auth';
 import type { OrderStatus } from '@cafe/contracts/orders';
 
 export const VALID_TRANSITIONS: Record<OrderStatus, OrderStatus[]> = {
@@ -30,4 +31,10 @@ export function getValidNextStatuses(status: OrderStatus): OrderStatus[] {
 
 export function isTerminalStatus(status: OrderStatus): boolean {
   return TERMINAL_STATUSES.includes(status);
+}
+export function allowedStatuses(status: OrderStatus, role: CafeRole): OrderStatus[] {
+  const choices = getValidNextStatuses(status);
+  if (role === 'CAFE_MANAGER' || role === 'CAFE_OWNER') return choices;
+  if (role === 'BARISTA') return choices.filter((target) => target === 'PREPARING' || target === 'READY');
+  return [];
 }

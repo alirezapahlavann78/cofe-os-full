@@ -121,3 +121,81 @@ test('PostgreSQL: bearer logout and browser cookie boundary', async () => {
       cookies.every((value) => value.includes('HttpOnly') && value.includes('SameSite=Lax')),
   );
 });
+
+test('Operations: isolated summary, literal search, dates, pages, stale and concurrent writes', async () => {
+  const db = new PrismaClient();
+  try {
+    const register = (cafeName) => call('/auth/register', 201, { body: { ...credentials(), cafeName } });
+    const a = await register('Operations A'),
+      b = await register('Operations B');
+    const cafeId = a.user.cafeId;
+    const p = await db.product.create({
+      data: { cafeId, name: 'Coffee 10%', basePrice: '2.35', category: 'coffee' },
+    });
+    const create = () =>
+      call('/orders', 201, {
+        ...a,
+        body: {
+          cafeId,
+          items: [{ productId: p.id, quantity: 2 }],
+          discount: '0',
+          deliveryFee: '0',
+          currency: 'USD',
+          paymentMethod: 'CASH',
+          estimatedPreparationTime: 8,
+        },
+      });
+    const first = await create();
+    const second = await create();
+    const old = await create();
+    await db.order.update({ where: { id: old.id }, data: { createdAt: new Date('2024-01-01T20:30:00Z') } });
+    assert.equal(first.total, '4.7');
+    const summary = await call('/dashboard/summary', 200, a);
+    assert.equal(summary.today, 2);
+    assert.equal(summary.queue.PENDING, 3);
+    assert.equal(summary.overdue, 1);
+    assert.equal(
+      summary.hourly.reduce((x, y) => x + y),
+      2,
+    );
+    assert.equal((await call('/dashboard/summary', 200, b)).today, 0);
+    await call('/dashboard/summary', 403, { ...b, cafeId });
+    const list = async (query) => call('/orders?' + query, 200, a);
+    assert.equal((await list('search=10%25&paymentMethod=CASH')).meta.total, 3);
+    assert.equal((await list('search=_')).meta.total, 0);
+    assert.equal((await list('search=' + second.id)).data[0].id, second.id);
+    assert.equal((await list('sort=oldest&page=2&limit=1')).data[0].id, first.id);
+    assert.equal((await list('dateFrom=2024-01-02&dateTo=2024-01-02')).data[0].id, old.id);
+    assert.equal((await call('/orders?search=' + first.id, 200, b)).meta.total, 0);
+    await call('/orders?limit=101', 400, a);
+    await call('/orders?dateFrom=2025-02-30', 400, a);
+    const path = '/orders/' + first.id;
+    const confirm = () =>
+      fetch(base + path + '/status', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${a.accessToken}` },
+        body: JSON.stringify({ status: 'CONFIRMED', expectedStatus: 'PENDING' }),
+      }).then((r) => r.status);
+    assert.deepEqual((await Promise.all([confirm(), confirm()])).sort(), [200, 409]);
+    assert.equal((await call(path, 200, a)).status, 'CONFIRMED');
+    assert.equal((await list('status=CONFIRMED')).meta.total, 1);
+    assert.equal((await call('/dashboard/summary', 200, a)).distribution.CONFIRMED, 1);
+    await db.cafeMembership.create({ data: { cafeId, userId: b.user.id, role: 'BARISTA' } });
+    const barista = { ...b, cafeId };
+    assert.deepEqual((await call(path, 200, barista)).allowedStatuses, ['PREPARING']);
+    const change = (status, code) =>
+      call(path + '/status', code, { ...barista, method: 'PATCH', body: { status } });
+    await change('CANCELLED', 403);
+    assert.deepEqual((await change('PREPARING', 200)).allowedStatuses, ['READY']);
+    assert.deepEqual((await change('READY', 200)).allowedStatuses, []);
+    await change('OUT_FOR_DELIVERY', 403);
+    await call('/orders/' + second.id + '/status', 200, {
+      ...a,
+      method: 'PATCH',
+      body: { status: 'REJECTED', rejectionReason: 'Unavailable' },
+    });
+    assert.equal((await call('/orders/' + second.id, 200, a)).rejectionReason, 'Unavailable');
+  } finally {
+    await db.$disconnect();
+  }
+});
