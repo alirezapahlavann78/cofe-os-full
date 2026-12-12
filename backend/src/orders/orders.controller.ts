@@ -1,6 +1,7 @@
 import type { AuthUser, CafeRole } from '@cafe/contracts/auth';
 import { OrderStatus } from '@cafe/contracts/orders';
 import {
+  BadRequestException,
   Controller,
   Get,
   Post,
@@ -65,6 +66,7 @@ export class OrdersController {
     @Query('limit') limit = 20,
     @Query('status') status?: OrderStatus,
   ): Promise<OrderListResponseDto> {
+    if(!Number.isSafeInteger(Number(page))||Number(page)<1||!Number.isSafeInteger(Number(limit))||Number(limit)<1||(status!==undefined&&!Object.values(OrderStatus).includes(status)))throw new BadRequestException();
     const result = await this.orderService.getOrdersByCafe(cafeId, {
       page: Number(page),
       limit: Math.min(Number(limit), 100),

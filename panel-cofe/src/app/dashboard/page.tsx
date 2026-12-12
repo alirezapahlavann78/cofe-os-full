@@ -10,13 +10,14 @@ import { OrderTable } from '@/components/orders/OrderViews';
 
 export default function DashboardPage() {
   const [result, setResult] = useState<OrderListResultVm | null>(null);
+  const [failed,setFailed] = useState(false);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     let active = true;
     void ordersRepository.list({ page: 1, limit: 8 }).then((data) => {
       if (active) setResult(data);
-    }).finally(() => {
+    }).catch(()=>{if(active)setFailed(true);}).finally(() => {
       if (active) setLoading(false);
     });
     return () => { active = false; };
@@ -29,6 +30,7 @@ export default function DashboardPage() {
     return { revenue, pending, total: result?.meta.total ?? 0 };
   }, [result]);
 
+  if(failed)return <p role="alert">دریافت سفارشات انجام نشد. لطفاً دوباره تلاش کنید.</p>;
   return (
     <div className="space-y-7">
       <div className="flex flex-wrap items-end justify-between gap-4">

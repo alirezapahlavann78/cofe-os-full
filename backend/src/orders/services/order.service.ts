@@ -78,7 +78,7 @@ export class OrderService {
 
     for (const item of input.items) {
       const product = products.find((p) => p.id === item.productId)!;
-      const unitPrice = product.basePrice;
+      const unitPrice = new Decimal(product.basePrice.toString());
       const itemSubtotal = unitPrice.mul(item.quantity);
       subtotal = subtotal.add(itemSubtotal);
 

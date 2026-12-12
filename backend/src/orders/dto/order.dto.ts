@@ -1,12 +1,12 @@
 import { OrderStatus, PaymentMethod, Money } from '@cafe/contracts/orders';
 import { Type } from 'class-transformer';
-import { IsString, IsNumber, IsOptional, IsArray, ValidateNested, IsEnum, Min } from 'class-validator';
+import { IsString, Matches, IsInt, IsOptional, IsArray, ValidateNested, IsEnum, Min } from 'class-validator';
 
 export class CreateOrderItemDto {
   @IsString()
   productId!: string;
 
-  @IsNumber()
+  @IsInt()
   @Min(1)
   quantity!: number;
 
@@ -22,7 +22,7 @@ export class CreateOrderModifierDto {
   id!: string;
 
   @IsOptional()
-  @IsNumber()
+  @IsInt()
   @Min(1)
   quantity?: number;
 }
@@ -37,9 +37,11 @@ export class CreateOrderDto {
   items!: CreateOrderItemDto[];
 
   @IsString()
+  @Matches(/^\d{1,8}(\.\d{1,2})?$/)
   discount!: Money;
 
   @IsString()
+  @Matches(/^\d{1,8}(\.\d{1,2})?$/)
   deliveryFee!: Money;
 
   @IsString()
@@ -52,7 +54,7 @@ export class CreateOrderDto {
   @IsString()
   customerNote?: string;
 
-  @IsNumber()
+  @IsInt()
   @Min(0)
   estimatedPreparationTime!: number;
 }

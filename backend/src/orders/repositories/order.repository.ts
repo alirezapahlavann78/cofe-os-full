@@ -79,16 +79,9 @@ export class OrderRepository {
     });
   }
 
-  async findById(id: string): Promise<OrderWithRelations | null> {
-    return this.prisma.order.findUnique({
-      where: { id },
-      include: this.orderInclude,
-    });
-  }
-
   async findByIdAndCafe(id: string, cafeId: string): Promise<OrderWithRelations | null> {
     return this.prisma.order.findFirst({
-      where: { id, cafeId },
+      where: { id, cafeId, deletedAt:null },
       include: this.orderInclude,
     });
   }
@@ -136,7 +129,7 @@ export class OrderRepository {
     rejectionReason?: string,
   ): Promise<OrderWithRelations> {
     return this.prisma.order.update({
-      where: { id, cafeId },
+      where: { id, cafeId, deletedAt:null },
       data: { status, ...(rejectionReason && { rejectionReason }) },
       include: this.orderInclude,
     });

@@ -1,26 +1,26 @@
 'use client';
 
+import type { CurrentUser, CafeMembership } from '@cafe/contracts/auth';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useState } from 'react';
 import {
-  BarChart3,
+  LogOut,
   ChevronDown,
   Coffee,
   Menu,
-  Settings,
   Users,
 } from 'lucide-react';
 import { NAV_ITEMS } from '@/lib/navigation';
 
-export function AppShell({ children }: { children: React.ReactNode }) {
+export function AppShell({ children,user,cafe,role,logout }: { children: React.ReactNode;user: CurrentUser;cafe:CafeMembership;role:string;logout:()=>Promise<void> }) {
   const pathname = usePathname();
   const [menuOpen, setMenuOpen] = useState(false);
 
   return (
     <div className="min-h-screen bg-slate-50 text-slate-900">
-      <aside className="fixed inset-y-0 right-0 z-40 w-72 border-l border-slate-200 bg-white shadow-xl shadow-slate-900/5 transition-transform lg:translate-x-0 rtl:translate-x-0">
-        <div className="flex h-full flex-col">
+      <aside className={`${menuOpen?"flex":"hidden"} lg:block fixed inset-y-0 right-0 z-40 w-72 border-l border-slate-200 bg-white shadow-xl shadow-slate-900/5 transition-transform `}>
+        <div className="flex h-full w-full flex-col">
           <div className="flex h-20 items-center gap-3 border-b border-slate-100 px-6">
             <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-amber-500 text-white shadow-lg shadow-amber-500/30">
               <Coffee size={22} strokeWidth={2.4} />
@@ -74,19 +74,18 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </nav>
 
           <div className="border-t border-slate-100 p-4">
-            <button
-              type="button"
+            <Link href="/select-cafe"
               className="flex w-full items-center gap-3 rounded-xl border border-slate-200 bg-white px-4 py-3 text-right text-sm font-semibold text-slate-700 transition hover:border-amber-200 hover:bg-amber-50/60"
             >
               <span className="flex h-9 w-9 items-center justify-center rounded-full bg-amber-100 text-amber-700">
                 <Users size={18} />
               </span>
-              <span className="flex min-w-0 flex-1">
-                <span className="block truncate">کافه رُست</span>
-                <span className="mt-0.5 block text-xs font-medium text-slate-500">شعبه مرکزی</span>
+              <span className="flex flex-col min-w-0 flex-1">
+                <span className="block truncate">{cafe.cafeName}</span>
+                <span className="mt-0.5 block text-xs font-medium text-slate-500">تغییر کافه</span>
               </span>
               <ChevronDown size={16} className="text-slate-400" />
-            </button>
+            </Link>
           </div>
         </div>
       </aside>
@@ -105,24 +104,18 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               <Menu size={20} />
             </button>
             <div className="hidden sm:block">
-              <p className="text-sm font-bold text-slate-900">امروز،شنبه ۲۸ شهریور</p>
+              <p className="text-sm font-bold text-slate-900">{cafe.cafeName}</p>
               <p className="mt-0.5 text-xs text-slate-500">به پنل مدیریت خوش آمدید</p>
             </div>
           </div>
           <div className="flex items-center gap-2 sm:gap-4">
-            <button type="button" className="relative flex h-10 w-10 items-center justify-center rounded-xl border border-slate-200 text-slate-600 transition hover:bg-slate-50" aria-label="اعلان‌ها">
-              <span className="absolute left-2.5 top-2.5 h-2 w-2 rounded-full border-2 border-white bg-red-500" />
-              <BarChart3 size={18} />
-            </button>
-            <button type="button" className="flex h-10 w-10 items-center justify-center rounded-xl border border-slate-200 text-slate-600 transition hover:bg-slate-50" aria-label="تنظیمات">
-              <Settings size={18} />
-            </button>
+            <button type="button" onClick={logout} className="flex items-center gap-2 rounded-xl border px-3 py-2 text-sm"><LogOut size={17}/>خروج</button>
             <div className="flex items-center gap-3 border-l border-slate-200 pr-2 sm:pr-4">
               <div className="hidden text-right sm:block">
-                <div className="text-sm font-bold">علی احمدی</div>
-                <div className="text-xs text-slate-500">مدیر کافه</div>
+                <div className="text-sm font-bold">{user.name}</div>
+                <div className="text-xs text-slate-500">{role}</div>
               </div>
-              <div className="flex h-10 w-10 items-center justify-center rounded-full bg-slate-900 text-sm font-bold text-white">ع</div>
+              <div className="flex h-10 w-10 items-center justify-center rounded-full bg-slate-900 text-sm font-bold text-white">{user.name[0]}</div>
             </div>
           </div>
         </header>

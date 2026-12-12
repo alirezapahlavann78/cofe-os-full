@@ -4,6 +4,8 @@ import { Reflector } from '@nestjs/core';
 
 import { ROLES_KEY } from '../../common/decorators/roles.decorator';
 
+import type { CafeRequest } from './cafe-tenancy.guard';
+
 @Injectable()
 export class RolesGuard implements CanActivate {
   constructor(private readonly reflector: Reflector) {}
@@ -18,21 +20,8 @@ export class RolesGuard implements CanActivate {
       return true;
     }
 
-    const request = context.switchToHttp().getRequest();
-    const user = request.user as { roles?: CafeRole[]; cafeRoles?: CafeRole[] } | undefined;
-    const effectiveRoles = request.cafeMembership?.role
-      ? [request.cafeMembership.role]
-      : (user?.cafeRoles ?? user?.roles ?? []);
-
-    if (!user || !user.roles) {
-      throw new ForbiddenException('Insufficient permissions');
-    }
-
-    const hasRole = requiredRoles.some((role) => effectiveRoles.includes(role));
-    if (!hasRole) {
-      throw new ForbiddenException(`Required roles: ${requiredRoles.join(', ')}`);
-    }
-
+    const { cafeMembership } = context.switchToHttp().getRequest<CafeRequest>();
+    if (!cafeMembership || !requiredRoles.includes(cafeMembership.role)) throw new ForbiddenException();
     return true;
   }
 }

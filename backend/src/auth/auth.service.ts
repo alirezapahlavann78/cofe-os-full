@@ -1,153 +1,206 @@
-import { AuthUser, CafeRole } from '@cafe/contracts/auth';
-import { Injectable, UnauthorizedException, ConflictException } from '@nestjs/common';
+import { createHash, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
+
+import {
+  CAFE_ROLES,
+  type CafeRole,
+  type CurrentUser,
+  type LoginRequest,
+  type NativeSessionResponse,
+  type RegisterRequest,
+} from '@cafe/contracts/auth';
+import { BadRequestException, ConflictException, Injectable, UnauthorizedException } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
+import { Prisma } from '@prisma/client';
 import * as bcrypt from 'bcrypt';
 
 import { PrismaService } from '../prisma/prisma.service';
 
-export interface RegisterDto {
-  email: string;
-  password: string;
-  name: string;
-  phone?: string;
+const profileSelect = {
+  id: true,
+  email: true,
+  name: true,
+  cafeMemberships: {
+    where: { isActive: true, cafe: { isActive: true, deletedAt: null }, role: { in: [...CAFE_ROLES] } },
+    select: { cafeId: true, role: true, cafe: { select: { name: true } } },
+  },
+} satisfies Prisma.UserSelect;
+type Profile = Prisma.UserGetPayload<{ select: typeof profileSelect }>;
+function profile(user: Profile): CurrentUser {
+  const memberships = user.cafeMemberships.map((m) => ({
+    cafeId: m.cafeId,
+    cafeName: m.cafe.name,
+    role: m.role as CafeRole,
+  }));
+  const active = memberships.length === 1 ? memberships[0] : undefined;
+  return {
+    id: user.id,
+    email: user.email,
+    name: user.name,
+    memberships,
+    cafeId: active?.cafeId,
+    roles: active ? [active.role] : [],
+  };
 }
-
-export interface LoginDto {
-  email: string;
-  password: string;
-}
-
-export interface TokenPair {
-  accessToken: string;
-  refreshToken: string;
-}
+const digest = (value: string) => createHash('sha256').update(value).digest('hex');
+const activeUser = { isActive: true, deletedAt: null };
 
 @Injectable()
 export class AuthService {
+  private readonly dummyHash = bcrypt.hashSync(randomBytes(32).toString('hex'), 12);
+  readonly accessMs: number;
+  readonly refreshMs: number;
+  private readonly refreshKey: string;
   constructor(
     private readonly prisma: PrismaService,
-    private readonly jwtService: JwtService,
-  ) {}
-
-  async register(dto: RegisterDto): Promise<TokenPair> {
-    const existingUser = await this.prisma.user.findUnique({
-      where: { email: dto.email },
-    });
-
-    if (existingUser) {
-      throw new ConflictException('Email already registered');
-    }
-
+    private readonly jwt: JwtService,
+    config: ConfigService,
+  ) {
+    this.accessMs = parseInt(config.getOrThrow('JWT_EXPIRES_IN'), 10) * 60000;
+    this.refreshMs = parseInt(config.getOrThrow('JWT_REFRESH_EXPIRES_IN'), 10) * 86400000;
+    this.refreshKey = config.getOrThrow('JWT_REFRESH_SECRET');
+  }
+  async register(dto: RegisterRequest) {
+    if (Buffer.byteLength(dto.password) > 72) throw new BadRequestException();
+    const email = dto.email.trim().toLowerCase();
     const passwordHash = await bcrypt.hash(dto.password, 12);
-
-    const user = await this.prisma.user.create({
-      data: {
-        email: dto.email,
-        passwordHash,
-        name: dto.name,
-        phone: dto.phone,
-      },
-    });
-
-    return this.generateTokens(user);
+    try {
+      return await this.prisma.$transaction(async (tx) => {
+        const user = await tx.user.create({
+          data: {
+            email,
+            passwordHash,
+            name: dto.name.trim(),
+            phone: dto.phone,
+            ...(dto.cafeName
+              ? {
+                  cafeMemberships: {
+                    create: {
+                      role: 'CAFE_OWNER',
+                      cafe: {
+                        create: { name: dto.cafeName.trim(), slug: randomUUID(), email, openingHours: {} },
+                      },
+                    },
+                  },
+                }
+              : {}),
+          },
+          select: profileSelect,
+        });
+        return this.start(tx, user);
+      });
+    } catch (error) {
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002')
+        throw new ConflictException('Email already registered');
+      throw error;
+    }
   }
-
-  async login(dto: LoginDto): Promise<TokenPair> {
-    const user = await this.prisma.user.findUnique({
-      where: { email: dto.email },
-      include: {
-        cafeMemberships: {
-          where: { isActive: true },
-          include: { cafe: true },
-        },
-      },
-    });
-
-    if (!user) {
+  async login(dto: LoginRequest) {
+    // Match the expression index without mutating legacy email spelling.
+    const [user] = await this.prisma.$queryRaw<
+      { id: string; passwordHash: string }[]
+    >`SELECT id, "passwordHash" FROM "User" WHERE lower(btrim(email))=${dto.email.trim().toLowerCase()} AND "isActive" AND "deletedAt" IS NULL`;
+    const matches = await bcrypt.compare(dto.password, user?.passwordHash ?? this.dummyHash);
+    if (!user || !matches || Buffer.byteLength(dto.password) > 72)
       throw new UnauthorizedException('Invalid credentials');
-    }
-
-    const isPasswordValid = await bcrypt.compare(dto.password, user.passwordHash);
-    if (!isPasswordValid) {
-      throw new UnauthorizedException('Invalid credentials');
-    }
-
-    return this.generateTokens(user as any);
-  }
-
-  async refreshToken(userId: string): Promise<TokenPair> {
-    const user = await this.prisma.user.findUnique({
-      where: { id: userId },
-      include: {
-        cafeMemberships: {
-          where: { isActive: true },
-          include: { cafe: true },
-        },
-      },
+    return this.prisma.$transaction(async (tx) => {
+      const current = await tx.user.findFirst({
+        where: { id: user.id, ...activeUser },
+        select: profileSelect,
+      });
+      if (!current) throw new UnauthorizedException();
+      return this.start(tx, current);
     });
-
-    if (!user) {
-      throw new UnauthorizedException('User not found');
-    }
-
-    return this.generateTokens(user);
   }
-
-  async validateUser(userId: string): Promise<AuthUser | null> {
-    const user = await this.prisma.user.findUnique({
-      where: { id: userId },
-      include: {
-        cafeMemberships: {
-          where: { isActive: true },
-          include: { cafe: true },
-        },
+  private issue(user: Profile, sid: string, expiresAt: Date): NativeSessionResponse {
+    const accessToken = this.jwt.sign({ sub: user.id, sid, kind: 'access' });
+    const refreshToken = this.jwt.sign(
+      { sub: user.id, sid, kind: 'refresh', jti: randomUUID() },
+      {
+        secret: this.refreshKey,
+        expiresIn: Math.max(1, Math.floor((expiresAt.getTime() - Date.now()) / 1000)),
       },
-    });
-
-    if (!user) {
-      return null;
-    }
-
-    return this.mapToAuthUser(user as any);
+    );
+    return { user: profile(user), accessToken, refreshToken };
   }
-
-  async addCafeMembership(userId: string, cafeId: string, role: CafeRole): Promise<void> {
-    await this.prisma.cafeMembership.upsert({
+  private async start(tx: Prisma.TransactionClient, user: Profile) {
+    const id = randomUUID();
+    const expiresAt = new Date(Date.now() + this.refreshMs);
+    const pair = this.issue(user, id, expiresAt);
+    await tx.session.create({
+      data: { id, userId: user.id, refreshHash: digest(pair.refreshToken), expiresAt },
+    });
+    return pair;
+  }
+  async validateUser(id: string, sessionId: string): Promise<CurrentUser> {
+    const user = await this.prisma.user.findFirst({
       where: {
-        userId_cafeId: { userId, cafeId },
+        id,
+        ...activeUser,
+        sessions: { some: { id: sessionId, revokedAt: null, expiresAt: { gt: new Date() } } },
       },
-      update: { role, isActive: true },
-      create: { userId, cafeId, role },
+      select: profileSelect,
     });
+    if (!user) throw new UnauthorizedException();
+    return profile(user);
   }
-
-  private generateTokens(user: any): TokenPair {
-    const primaryMembership = user.cafeMemberships?.[0];
-    const payload: AuthUser = {
-      id: user.id,
-      email: user.email,
-      name: user.name,
-      cafeId: primaryMembership?.cafeId,
-      roles: (user.cafeMemberships ?? []).map((m) => m.role),
-    };
-
-    const accessToken = this.jwtService.sign(payload);
-    const refreshToken = this.jwtService.sign(payload, {
-      secret: process.env.JWT_REFRESH_SECRET,
-      expiresIn: process.env.JWT_REFRESH_EXPIRES_IN ?? '7d',
+  private verifyRefresh(token: string) {
+    try {
+      const claims = this.jwt.verify<{ kind: string; sid: string; sub: string }>(token, {
+        secret: this.refreshKey,
+        algorithms: ['HS256'],
+      });
+      if (claims.kind !== 'refresh' || !claims.sid || !claims.sub) throw new UnauthorizedException();
+      return claims;
+    } catch {
+      throw new UnauthorizedException();
+    }
+  }
+  async refresh(token: string) {
+    const { sid, sub } = this.verifyRefresh(token);
+    const pair = await this.prisma.$transaction(async (tx) => {
+      const session = await tx.session.findFirst({
+        where: { id: sid, userId: sub, revokedAt: null, expiresAt: { gt: new Date() }, user: activeUser },
+        select: { refreshHash: true, expiresAt: true, user: { select: profileSelect } },
+      });
+      if (!session) return null;
+      const hash = digest(token);
+      if (timingSafeEqual(Buffer.from(hash), Buffer.from(session.refreshHash))) {
+        const next = this.issue(session.user, sid, session.expiresAt);
+        const update = await tx.session.updateMany({
+          where: { id: sid, refreshHash: hash, revokedAt: null, expiresAt: { gt: new Date() } },
+          data: { refreshHash: digest(next.refreshToken) },
+        });
+        if (update.count === 1) return next;
+      }
+      // Signed but no longer current, including concurrent rotations. Commit before rejecting.
+      await tx.session.updateMany({
+        where: { id: sid, userId: sub, revokedAt: null },
+        data: { revokedAt: new Date() },
+      });
+      return null;
     });
-
-    return { accessToken, refreshToken };
+    if (!pair) throw new UnauthorizedException();
+    return pair;
   }
+  private verifyAccess(token: string) {
+    try {
+      const claims = this.jwt.verify<{ kind: string; sid: string; sub: string }>(token, {
+        algorithms: ['HS256'],
+      });
+      if (claims.kind !== 'access' || !claims.sid || !claims.sub) throw new UnauthorizedException();
+      return claims;
+    } catch {
+      throw new UnauthorizedException();
+    }
+  }
+  async logout(token?: string, access?: string) {
+    if (!token && !access) return;
+    const { sid, sub } = token ? this.verifyRefresh(token) : this.verifyAccess(access);
 
-  private mapToAuthUser(user: any): AuthUser {
-    const primaryMembership = user.cafeMemberships?.[0];
-    return {
-      id: user.id,
-      email: user.email,
-      name: user.name,
-      cafeId: primaryMembership?.cafeId,
-      roles: (user.cafeMemberships ?? []).map((m) => m.role),
-    };
+    await this.prisma.session.updateMany({
+      where: { id: sid, userId: sub, revokedAt: null },
+      data: { revokedAt: new Date() },
+    });
   }
 }

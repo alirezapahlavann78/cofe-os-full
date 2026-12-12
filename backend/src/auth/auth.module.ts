@@ -8,7 +8,6 @@ import { AuthService } from './auth.service';
 import { CafeTenancyGuard } from './guards/cafe-tenancy.guard';
 import { JwtAuthGuard } from './guards/jwt-auth.guard';
 import { RolesGuard } from './guards/roles.guard';
-import { DevAuthStrategy } from './strategies/dev-auth.strategy';
 import { JwtStrategy } from './strategies/jwt.strategy';
 
 @Module({
@@ -29,7 +28,6 @@ import { JwtStrategy } from './strategies/jwt.strategy';
   providers: [
     AuthService,
     JwtStrategy,
-    DevAuthStrategy,
     JwtAuthGuard,
     RolesGuard,
     CafeTenancyGuard,
