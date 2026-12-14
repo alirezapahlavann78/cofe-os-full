@@ -13,6 +13,7 @@ export function useCafeRole() {
   const cafe = session.user.memberships.find((m) => m.cafeId === sessionStorage.getItem(selectionKey));
   return {
     manage: cafe?.role === 'CAFE_OWNER' || cafe?.role === 'CAFE_MANAGER',
+    role: cafe?.role ?? '',
     identity: session.user.id + ':' + cafe?.cafeId,
   };
 }

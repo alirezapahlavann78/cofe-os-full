@@ -1,6 +1,7 @@
 import type { OrderQuery } from '@cafe/contracts/orders';
 import { ConflictException, Injectable } from '@nestjs/common';
 import { Prisma, Order, OrderStatus, OrderItem, User, Cafe } from '@prisma/client';
+export type StatusTx = Prisma.TransactionClient;
 import { Decimal } from '@prisma/client/runtime/library';
 
 import { PrismaService } from '../../prisma/prisma.service';
@@ -132,9 +133,11 @@ export class OrderRepository {
     status: OrderStatus,
     previousStatus: OrderStatus,
     rejectionReason?: string,
+    tx?: StatusTx,
   ): Promise<OrderWithRelations> {
     try {
-      return await this.prisma.order.update({
+      const db = tx ?? this.prisma;
+      return await db.order.update({
         where: { id, cafeId, deletedAt: null, status: previousStatus },
         data: { status, ...(rejectionReason && { rejectionReason }) },
         include: this.orderInclude,

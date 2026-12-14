@@ -21,3 +21,4 @@ export {
   PAYMENT_METHODS,
 } from "./orders";
 export * from './catalog';
+export * from './inventory';

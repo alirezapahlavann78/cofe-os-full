@@ -94,6 +94,7 @@ export interface Checkout {
   customerNote: string;
   paymentMethod: PaymentMethod;
   currency: string;
+  branchId?: string;
 }
 export interface PublicMenu {
   cafe: string;
@@ -116,3 +117,14 @@ export interface PublicMenu {
     }[];
   }[];
 }
+
+export const inventoryUnits = {
+  G: 'گرم', KG: 'کیلوگرم', ML: 'میلی‌لیتر', L: 'لیتر', PIECE: 'عدد', PACKAGE: 'بسته', BOTTLE: 'بطری', BAG: 'کیسه',
+} as const;
+export type InventoryUnit = keyof typeof inventoryUnits;
+export type SignedId = string;
+export const inventoryTabs = [
+  ['', 'نمای کلی'], ['/ingredients', 'مواد اولیه'], ['/stock', 'موجودی'], ['/movements', 'گردش کالا'],
+  ['/adjustments', 'اصلاح و افتتاحیه'], ['/recipes', 'دستور پخت'], ['/waste', 'ضایعات'], ['/expiry', 'انقضا'],
+  ['/transfers', 'انتقال بین شعب'], ['/suppliers', 'تأمین‌کنندگان'], ['/purchase-orders', 'سفارش خرید'], ['/reports', 'گزارش‌ها'],
+] as const;

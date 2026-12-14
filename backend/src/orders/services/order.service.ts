@@ -12,6 +12,7 @@ import { Prisma } from '@prisma/client';
 import { Decimal } from '@prisma/client/runtime/library';
 
 import { OrderEventEmitter } from '../../events/order-events';
+import { ConsumptionService } from '../../inventory/consumption.service';
 import { allowedStatuses, canTransition, getValidNextStatuses } from '../policies/order-transition.policy';
 import { OrderRepository, OrderWithItems } from '../repositories/order.repository';
 
@@ -38,6 +39,7 @@ export class OrderService {
   constructor(
     private readonly orderRepository: OrderRepository,
     private readonly eventEmitter: OrderEventEmitter,
+    private readonly consumption?: ConsumptionService,
   ) {}
 
   private validateMoney(value: Decimal, fieldName: string): void {
@@ -200,9 +202,19 @@ export class OrderService {
       );
     }
 
-    const updatedOrder = await this.orderRepository.updateStatus(
-      orderId, cafeId, newStatus, order.status, newStatus === OrderStatus.REJECTED ? rejectionReason : undefined,
-    );
+    const rejection = newStatus === OrderStatus.REJECTED ? rejectionReason : undefined;
+    let updatedOrder: OrderWithItems;
+    const consume = this.consumption && newStatus === OrderStatus.PREPARING;
+    if (consume && this.orderRepository.prisma && typeof this.orderRepository.prisma.$transaction === 'function') {
+      // Status write and recipe consumption share one transaction; retries roll back or observe the already-updated order.
+      updatedOrder = await this.orderRepository.prisma.$transaction(async (tx) => {
+        const updated = await this.orderRepository.updateStatus(orderId, cafeId, newStatus, order.status, rejection, tx);
+        await this.consumption!.consume(tx, cafeId, orderId, user.id);
+        return updated;
+      }, { timeout: 15000 });
+    } else {
+      updatedOrder = await this.orderRepository.updateStatus(orderId, cafeId, newStatus, order.status, rejection);
+    }
 
     // Emit event
     await this.emitStatusEvent(updatedOrder, order.status, newStatus);
