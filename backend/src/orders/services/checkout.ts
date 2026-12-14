@@ -6,6 +6,7 @@ import { Prisma } from '@prisma/client';
 import { Decimal } from '@prisma/client/runtime/library';
 
 import { details, lockCafe, selling } from '../../catalog/catalog.repository';
+import { assertBranch } from '../../inventory/inventory.repository';
 import type { OrderRepository } from '../repositories/order.repository';
 
 type ItemProduct = Prisma.ProductGetPayload<{ include: typeof details }>;
@@ -35,7 +36,7 @@ export function priceLine(product: ItemProduct, line: CartLine, currency: string
     unitPriceSnapshot: unit.toFixed(2),
     subtotal: unit.mul(line.quantity).toFixed(2),
     modifiersSnapshot,
-    ...(variant && { variantSnapshot: { name: variant.name, price: variant.price.toString() } }),
+    ...(variant && { variantSnapshot: { name: variant.name, price: variant.price.toString() }, variantId: variant.id }),
   };
 }
 export async function placeOrder(repo: OrderRepository, cafeId: string, userId: string, input: Checkout) {
@@ -61,6 +62,10 @@ export async function placeOrder(repo: OrderRepository, cafeId: string, userId: 
         ? await tx.cafeTable.findFirst({ where: { cafeId, id: tableId, isActive: true } })
         : null;
       if (tableId && !table) throw new BadRequestException();
+      if (input.branchId) {
+        const branch = await assertBranch(tx, cafeId, input.branchId);
+        if (branch.currency !== currency) throw new BadRequestException('BRANCH_CURRENCY');
+      }
       const products = await tx.product.findMany({
         where: { cafeId, id: { in: input.items.map((i) => i.productId) }, ...selling },
         include: details,
@@ -81,6 +86,7 @@ export async function placeOrder(repo: OrderRepository, cafeId: string, userId: 
           channel,
           tableId,
           tableName: table?.name,
+          branchId: input.branchId ?? null,
           requestId,
           requestHash,
           customerNote: customerNote.trim(),

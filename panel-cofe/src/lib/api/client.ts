@@ -19,7 +19,10 @@ const messages: Record<number, string> = {
   429: 'لطفاً کمی بعد دوباره تلاش کنید.',
 };
 export class ApiError extends Error {
-  constructor(readonly status: number) {
+  constructor(
+    readonly status: number,
+    readonly body?: unknown,
+  ) {
     super(messages[status] ?? 'درخواست انجام نشد. دوباره تلاش کنید.');
   }
 }
@@ -38,7 +41,10 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
       cache: 'no-store',
       signal: controller.signal,
     });
-    if (!res.ok) throw new ApiError(res.status);
+    if (!res.ok) {
+      const body = await res.json().catch(() => undefined);
+      throw new ApiError(res.status, body);
+    }
     return (await res.json()) as T;
   } catch (error) {
     if (error instanceof ApiError) throw error;

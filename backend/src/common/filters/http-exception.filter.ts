@@ -15,10 +15,25 @@ export class HttpExceptionFilter implements ExceptionFilter {
       409: 'Conflict',
       429: 'Too many requests',
     };
-    if (statusCode >= 500) this.logger.error({ event: 'request_failed', statusCode });
+    if (statusCode >= 500)
+      this.logger.error(
+        { event: 'request_failed', statusCode, reason: exception instanceof Error ? exception.message : String(exception) },
+        exception instanceof Error ? exception.stack : undefined,
+      );
+    const exceptionBody = exception instanceof HttpException ? exception.getResponse() : undefined;
+    const code =
+      typeof exceptionBody === 'string'
+        ? undefined
+        : exceptionBody && typeof exceptionBody === 'object'
+          ? ((exceptionBody as { code?: string; message?: unknown }).code ??
+            (typeof (exceptionBody as { message?: unknown }).message === 'string'
+              ? ((exceptionBody as { message: string }).message)
+              : undefined))
+          : undefined;
     const body: ApiFailure = {
       statusCode,
       message: messages[statusCode] ?? 'Request failed',
+      ...(code && /^[A-Z][A-Z0-9_]{2,60}$/.test(code) ? { code } : {}),
       timestamp: new Date().toISOString(),
     };
     host.switchToHttp().getResponse<Response>().status(statusCode).json(body);

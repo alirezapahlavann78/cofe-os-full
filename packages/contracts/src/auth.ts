@@ -47,5 +47,6 @@ export interface LogoutResponse {
 export interface ApiFailure {
   statusCode: number;
   message: string;
+  code?: string;
   timestamp: string;
 }

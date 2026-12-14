@@ -37,62 +37,89 @@ enum PaymentMethod {
 }
 
 model User {
-  id            String            @id @default(cuid())
-  externalId    String?           @unique
-  email         String            @unique
-  passwordHash  String
-  name          String
-  phone         String?
-  avatarUrl     String?
-  isActive      Boolean           @default(true)
-  sessions      Session[]
-  globalRole    UserRole          @default(CUSTOMER)
-  createdAt     DateTime          @default(now())
-  updatedAt     DateTime          @updatedAt
-  deletedAt     DateTime?
+  id           String    @id @default(cuid())
+  externalId   String?   @unique
+  email        String    @unique
+  passwordHash String
+  name         String
+  phone        String?
+  avatarUrl    String?
+  isActive     Boolean   @default(true)
+  sessions     Session[]
+  globalRole   UserRole  @default(CUSTOMER)
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+  deletedAt    DateTime?
 
   cafeMemberships CafeMembership[]
-  orders        Order[]           @relation("UserOrders")
+  orders          Order[]          @relation("UserOrders")
 }
 
 model Cafe {
-  id            String            @id @default(cuid())
-  name          String
-  slug          String            @unique
-  description   String?
-  address       String?
-  latitude      Decimal?           @db.Decimal(10, 8)
-  longitude     Decimal?           @db.Decimal(11, 8)
-  phone         String?
-  email         String
-  imageUrl      String?
-  isActive      Boolean           @default(true)
-  openingHours  Json              // { "mon": { "open": "08:00", "close": "22:00" }, ... }
-  createdAt     DateTime          @default(now())
-  updatedAt     DateTime          @updatedAt
-  deletedAt     DateTime?
+  id           String    @id @default(cuid())
+  name         String
+  slug         String    @unique
+  description  String?
+  address      String?
+  latitude     Decimal?  @db.Decimal(10, 8)
+  longitude    Decimal?  @db.Decimal(11, 8)
+  phone        String?
+  email        String
+  imageUrl     String?
+  isActive     Boolean   @default(true)
+  openingHours Json // { "mon": { "open": "08:00", "close": "22:00" }, ... }
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+  deletedAt    DateTime?
 
-  memberships   CafeMembership[]
-  categories    Category[]
-  groups        ModifierGroup[]
-  tables        CafeTable[]
-  products      Product[]
-  orders        Order[]
+  memberships            CafeMembership[]
+  categories             Category[]
+  groups                 ModifierGroup[]
+  tables                 CafeTable[]
+  products               Product[]
+  orders                 Order[]
+  branches               Branch[]
+  ingredientCategories   IngredientCategory[]
+  ingredients            Ingredient[]
+  suppliers              Supplier[]
+  supplierIngredients    SupplierIngredient[]
+  stockBalances          StockBalance[]
+  stockMovements         StockMovement[]
+  stockBatches           StockBatch[]
+  recipes                Recipe[]
+  recipeLines            RecipeLine[]
+  wasteRecords           WasteRecord[]
+  purchaseOrders         PurchaseOrder[]
+  purchaseOrderLines     PurchaseOrderLine[]
+  purchaseReceipts       PurchaseReceipt[]
+  purchaseReceiptLines   PurchaseReceiptLine[]
+  transfers              StockTransfer[]            @relation("TransferCafe")
+  transferLines          StockTransferLine[]
+  transferReceipts       StockTransferReceipt[]
+  transferReceiptLines   StockTransferReceiptLine[]
+  inventorySettings      InventorySettings?
+  inventoryAlerts        InventoryAlert[]
+  inventoryOperations    InventoryOperation[]
+  orderConsumptions      OrderConsumption[]
+  ingredientConsumptions IngredientConsumption[]
+  sequences              Sequence[]
 }
 
 model CafeMembership {
-  id        String    @id @default(cuid())
+  id        String   @id @default(cuid())
   userId    String
   cafeId    String
   role      UserRole
-  isActive  Boolean   @default(true)
-  createdAt DateTime  @default(now())
-  updatedAt DateTime  @updatedAt
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 
-  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
-  cafe      Cafe      @relation(fields: [cafeId], references: [id], onDelete: Cascade)
+  user         User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  cafe         Cafe           @relation(fields: [cafeId], references: [id], onDelete: Cascade)
+  branchAccess BranchAccess[]
 
   @@unique([userId, cafeId])
+  @@unique([id, cafeId])
   @@index([cafeId])
 }
 
@@ -123,6 +150,7 @@ model Product {
   featured     Boolean        @default(false)
   variants     Variant[]
   links        ProductGroup[]
+  recipes      Recipe[]
 
   @@unique([id, cafeId])
   @@unique([cafeId, sku])
@@ -149,15 +177,18 @@ model Order {
   updatedAt                DateTime      @updatedAt
   deletedAt                DateTime?
 
-  user        User          @relation("UserOrders", fields: [userId], references: [id], onDelete: Restrict)
-  cafe        Cafe          @relation(fields: [cafeId], references: [id], onDelete: Restrict)
-  items       OrderItem[]
-  channel     OrderChannel?
-  tableId     String?
-  tableName   String?
-  table       CafeTable?    @relation(fields: [tableId, cafeId], references: [id, cafeId], onDelete: Restrict)
-  requestId   String?
-  requestHash String?
+  user         User               @relation("UserOrders", fields: [userId], references: [id], onDelete: Restrict)
+  cafe         Cafe               @relation(fields: [cafeId], references: [id], onDelete: Restrict)
+  items        OrderItem[]
+  channel      OrderChannel?
+  tableId      String?
+  tableName    String?
+  table        CafeTable?         @relation(fields: [tableId, cafeId], references: [id, cafeId], onDelete: Restrict)
+  requestId    String?
+  requestHash  String?
+  branchId     String?
+  branch       Branch?            @relation(fields: [branchId, cafeId], references: [id, cafeId], onDelete: Restrict)
+  consumptions OrderConsumption[]
 
   @@unique([cafeId, userId, requestId])
   @@index([cafeId, tableId, status])
@@ -169,18 +200,20 @@ model Order {
 }
 
 model OrderItem {
-  id                   String   @id @default(cuid())
+  id                   String            @id @default(cuid())
   orderId              String
   productId            String
   productNameSnapshot  String
   productImageSnapshot String?
-  unitPriceSnapshot    Decimal  @db.Decimal(10, 2)
+  unitPriceSnapshot    Decimal           @db.Decimal(10, 2)
   quantity             Int
   note                 String?
   variantSnapshot      Json?
-  modifiersSnapshot    Json     @default("[]")
-  subtotal             Decimal  @db.Decimal(10, 2)
-  createdAt            DateTime @default(now())
+  variantId            String?
+  consumption          OrderConsumption?
+  modifiersSnapshot    Json              @default("[]")
+  subtotal             Decimal           @db.Decimal(10, 2)
+  createdAt            DateTime          @default(now())
 
   order   Order   @relation(fields: [orderId], references: [id], onDelete: Cascade)
   product Product @relation(fields: [productId], references: [id], onDelete: Restrict)
@@ -239,7 +272,10 @@ model Variant {
   isAvailable Boolean @default(true)
   sortOrder   Int     @default(0)
 
+  recipes Recipe[]
+
   @@unique([productId, name])
+  @@unique([id, cafeId])
   @@unique([cafeId, sku])
 }
 
@@ -299,4 +335,679 @@ model CafeTable {
 
   @@unique([id, cafeId])
   @@unique([cafeId, name])
+}
+
+enum InventoryUnit {
+  G
+  KG
+  ML
+  L
+  PIECE
+  PACKAGE
+  BOTTLE
+  BAG
+}
+
+enum MovementType {
+  OPENING_BALANCE
+  PURCHASE_RECEIVED
+  SALE_CONSUMPTION
+  MANUAL_INCREASE
+  MANUAL_DECREASE
+  WASTE
+  TRANSFER_OUT
+  TRANSFER_IN
+  STOCK_COUNT_ADJUSTMENT
+  REVERSAL
+}
+
+enum WasteReason {
+  EXPIRED
+  SPOILED
+  PREPARATION_ERROR
+  DAMAGED
+  SPILLAGE
+  QUALITY_REJECTION
+  OTHER
+}
+
+enum PurchaseOrderStatus {
+  DRAFT
+  SUBMITTED
+  APPROVED
+  ORDERED
+  PARTIALLY_RECEIVED
+  RECEIVED
+  CANCELLED
+}
+
+enum TransferStatus {
+  PENDING
+  APPROVED
+  IN_TRANSIT
+  PARTIALLY_RECEIVED
+  RECEIVED
+  CLOSED
+  REJECTED
+  CANCELLED
+}
+
+enum NegativeStockPolicy {
+  BLOCK
+  ALLOW
+  MANAGER_OVERRIDE
+}
+
+enum AlertType {
+  LOW_STOCK
+  OUT_OF_STOCK
+  EXPIRING_SOON
+  EXPIRED
+  PO_PENDING
+  TRANSFER_PENDING
+  DISCREPANCY
+}
+
+enum AlertSeverity {
+  INFO
+  WARNING
+  CRITICAL
+}
+
+model Branch {
+  id           String   @id @default(cuid())
+  cafeId       String
+  cafe         Cafe     @relation(fields: [cafeId], references: [id], onDelete: Cascade)
+  name         String
+  code         String
+  address      String   @default("")
+  phone        String   @default("")
+  contactName  String   @default("")
+  openingHours String   @default("")
+  currency     String   @default("IRT")
+  isActive     Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  access               BranchAccess[]
+  stockBalances        StockBalance[]
+  stockMovements       StockMovement[]
+  batches              StockBatch[]
+  alerts               InventoryAlert[]
+  purchaseOrders       PurchaseOrder[]
+  receipts             PurchaseReceipt[]
+  orders               Order[]
+  transfersFrom        StockTransfer[]            @relation("TransferFrom")
+  transfersTo          StockTransfer[]            @relation("TransferTo")
+  transferLines        StockTransferLine[]
+  transferReceipts     StockTransferReceipt[]
+  transferReceiptLines StockTransferReceiptLine[]
+  wasteRecords         WasteRecord[]
+
+  @@unique([id, cafeId])
+  @@unique([cafeId, code])
+  @@unique([cafeId, name])
+  @@index([cafeId, isActive])
+}
+
+model BranchAccess {
+  id           String   @id @default(cuid())
+  cafeId       String
+  membershipId String
+  branchId     String
+  createdAt    DateTime @default(now())
+
+  membership CafeMembership @relation(fields: [membershipId, cafeId], references: [id, cafeId], onDelete: Cascade)
+  branch     Branch         @relation(fields: [branchId, cafeId], references: [id, cafeId], onDelete: Cascade)
+
+  @@unique([membershipId, branchId])
+  @@index([cafeId, branchId])
+}
+
+model IngredientCategory {
+  id          String   @id @default(cuid())
+  cafeId      String
+  cafe        Cafe     @relation(fields: [cafeId], references: [id], onDelete: Cascade)
+  name        String
+  english     String   @default("")
+  description String   @default("")
+  isActive    Boolean  @default(true)
+  archived    Boolean  @default(false)
+  sortOrder   Int      @default(0)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  ingredients Ingredient[]
+
+  @@unique([id, cafeId])
+  @@unique([cafeId, name])
+  @@index([cafeId, archived, sortOrder])
+}
+
+model Supplier {
+  id          String    @id @default(cuid())
+  cafeId      String
+  cafe        Cafe      @relation(fields: [cafeId], references: [id], onDelete: Cascade)
+  name        String
+  code        String
+  contactName String    @default("")
+  phone       String    @default("")
+  email       String    @default("")
+  address     String    @default("")
+  notes       String    @default("")
+  isActive    Boolean   @default(true)
+  archivedAt  DateTime?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  ingredients    SupplierIngredient[]
+  defaultFor     Ingredient[]         @relation("DefaultSupplier")
+  purchaseOrders PurchaseOrder[]
+  receipts       PurchaseReceipt[]
+  batches        StockBatch[]
+
+  @@unique([id, cafeId])
+  @@unique([cafeId, code])
+  @@unique([cafeId, name])
+  @@index([cafeId, archivedAt])
+}
+
+model Ingredient {
+  id                String             @id @default(cuid())
+  cafeId            String
+  cafe              Cafe               @relation(fields: [cafeId], references: [id], onDelete: Cascade)
+  categoryId        String
+  category          IngredientCategory @relation(fields: [categoryId, cafeId], references: [id, cafeId], onDelete: Restrict)
+  name              String
+  english           String             @default("")
+  code              String
+  description       String             @default("")
+  baseUnit          InventoryUnit
+  imageUrl          String             @default("")
+  isActive          Boolean            @default(true)
+  archivedAt        DateTime?
+  minStock          Decimal            @default(0) @db.Decimal(18, 4)
+  preferredStock    Decimal            @default(0) @db.Decimal(18, 4)
+  defaultSupplierId String?
+  defaultSupplier   Supplier?          @relation("DefaultSupplier", fields: [defaultSupplierId, cafeId], references: [id, cafeId], onDelete: Restrict)
+  notes             String             @default("")
+  createdAt         DateTime           @default(now())
+  updatedAt         DateTime           @updatedAt
+
+  stockBalances        StockBalance[]
+  stockMovements       StockMovement[]
+  batches              StockBatch[]
+  recipeLines          RecipeLine[]
+  supplierLinks        SupplierIngredient[]
+  wasteRecords         WasteRecord[]
+  purchaseLines        PurchaseOrderLine[]
+  receiptLines         PurchaseReceiptLine[]
+  transferLines        StockTransferLine[]
+  transferReceiptLines StockTransferReceiptLine[]
+  consumptionLines     IngredientConsumption[]
+  alerts               InventoryAlert[]
+
+  @@unique([id, cafeId])
+  @@unique([cafeId, code])
+  @@index([cafeId, categoryId, archivedAt])
+  @@index([cafeId, name])
+}
+
+model SupplierIngredient {
+  cafeId       String
+  cafe         Cafe     @relation(fields: [cafeId], references: [id], onDelete: Cascade)
+  supplierId   String
+  ingredientId String
+  supplierSku  String   @default("")
+  lastCost     Decimal? @db.Decimal(14, 4)
+  createdAt    DateTime @default(now())
+
+  supplier   Supplier   @relation(fields: [supplierId, cafeId], references: [id, cafeId], onDelete: Cascade)
+  ingredient Ingredient @relation(fields: [ingredientId, cafeId], references: [id, cafeId], onDelete: Cascade)
+
+  @@id([supplierId, ingredientId])
+  @@index([cafeId, ingredientId])
+}
+
+model StockBalance {
+  id             String     @id @default(cuid())
+  cafeId         String
+  cafe           Cafe       @relation(fields: [cafeId], references: [id], onDelete: Cascade)
+  branchId       String
+  branch         Branch     @relation(fields: [branchId, cafeId], references: [id, cafeId], onDelete: Restrict)
+  ingredientId   String
+  ingredient     Ingredient @relation(fields: [ingredientId, cafeId], references: [id, cafeId], onDelete: Restrict)
+  quantity       Decimal    @default(0) @db.Decimal(18, 4)
+  inTransit      Decimal    @default(0) @db.Decimal(18, 4)
+  avgCost        Decimal    @default(0) @db.Decimal(14, 4)
+  lastMovementAt DateTime?
+  updatedAt      DateTime   @updatedAt
+
+  @@unique([cafeId, branchId, ingredientId])
+  @@index([cafeId, ingredientId])
+}
+
+model StockMovement {
+  id             String       @id @default(cuid())
+  cafeId         String
+  cafe           Cafe         @relation(fields: [cafeId], references: [id], onDelete: Cascade)
+  branchId       String
+  branch         Branch       @relation(fields: [branchId, cafeId], references: [id, cafeId], onDelete: Restrict)
+  ingredientId   String
+  ingredient     Ingredient   @relation(fields: [ingredientId, cafeId], references: [id, cafeId], onDelete: Restrict)
+  type           MovementType
+  quantity       Decimal      @db.Decimal(18, 4)
+  balanceAfter   Decimal      @db.Decimal(18, 4)
+  unitCost       Decimal?     @db.Decimal(14, 4)
+  totalCost      Decimal?     @db.Decimal(18, 4)
+  referenceType  String?
+  referenceId    String?
+  reversalOfId   String?      @unique
+  idempotencyKey String?
+  userId         String
+  note           String       @default("")
+  createdAt      DateTime     @default(now())
+
+  @@unique([cafeId, idempotencyKey])
+  @@index([cafeId, branchId, createdAt])
+  @@index([cafeId, ingredientId, createdAt])
+  @@index([cafeId, type, createdAt])
+  @@index([referenceType, referenceId])
+}
+
+model StockBatch {
+  id                String         @id @default(cuid())
+  cafeId            String
+  cafe              Cafe           @relation(fields: [cafeId], references: [id], onDelete: Cascade)
+  branchId          String
+  branch            Branch         @relation(fields: [branchId, cafeId], references: [id, cafeId], onDelete: Restrict)
+  ingredientId      String
+  ingredient        Ingredient     @relation(fields: [ingredientId, cafeId], references: [id, cafeId], onDelete: Restrict)
+  supplierId        String?
+  supplier          Supplier?      @relation(fields: [supplierId, cafeId], references: [id, cafeId], onDelete: Restrict)
+  purchaseOrderId   String?
+  purchaseOrder     PurchaseOrder? @relation(fields: [purchaseOrderId, cafeId], references: [id, cafeId], onDelete: Restrict)
+  code              String
+  receivedQuantity  Decimal        @db.Decimal(18, 4)
+  remainingQuantity Decimal        @db.Decimal(18, 4)
+  unitCost          Decimal        @db.Decimal(14, 4)
+  receivedAt        DateTime       @default(now())
+  expiresAt         DateTime?
+  note              String         @default("")
+  createdAt         DateTime       @default(now())
+
+  receiptLine          PurchaseReceiptLine?
+  wasteRecords         WasteRecord[]
+  transferReceiptLines StockTransferReceiptLine[]
+
+  @@unique([id, cafeId])
+  @@unique([cafeId, code])
+  @@index([cafeId, branchId, ingredientId, expiresAt])
+  @@index([cafeId, expiresAt])
+}
+
+model Recipe {
+  id         String   @id @default(cuid())
+  cafeId     String
+  cafe       Cafe     @relation(fields: [cafeId], references: [id], onDelete: Cascade)
+  productId  String
+  product    Product  @relation(fields: [productId, cafeId], references: [id, cafeId], onDelete: Restrict)
+  variantId  String?
+  variant    Variant? @relation(fields: [variantId, cafeId], references: [id, cafeId], onDelete: Restrict)
+  variantKey String   @default("")
+  version    Int
+  active     Boolean  @default(true)
+  notes      String   @default("")
+  createdBy  String
+  createdAt  DateTime @default(now())
+
+  lines        RecipeLine[]
+  consumptions OrderConsumption[]
+
+  @@unique([id, cafeId])
+  @@unique([cafeId, productId, variantKey, version])
+  @@index([cafeId, productId, active])
+}
+
+model RecipeLine {
+  id              String        @id @default(cuid())
+  cafeId          String
+  cafe            Cafe          @relation(fields: [cafeId], references: [id], onDelete: Cascade)
+  recipeId        String
+  recipe          Recipe        @relation(fields: [recipeId, cafeId], references: [id, cafeId], onDelete: Restrict)
+  ingredientId    String
+  ingredient      Ingredient    @relation(fields: [ingredientId, cafeId], references: [id, cafeId], onDelete: Restrict)
+  quantity        Decimal       @db.Decimal(18, 4)
+  enteredQuantity Decimal       @db.Decimal(18, 4)
+  enteredUnit     InventoryUnit
+  unitCost        Decimal       @default(0) @db.Decimal(14, 4)
+
+  @@unique([recipeId, ingredientId])
+  @@index([cafeId, ingredientId])
+}
+
+model OrderConsumption {
+  id                  String    @id @default(cuid())
+  cafeId              String
+  cafe                Cafe      @relation(fields: [cafeId], references: [id], onDelete: Cascade)
+  orderId             String
+  order               Order     @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  orderItemId         String    @unique
+  orderItem           OrderItem @relation(fields: [orderItemId], references: [id], onDelete: Cascade)
+  productId           String
+  productNameSnapshot String
+  recipeId            String?
+  recipe              Recipe?   @relation(fields: [recipeId, cafeId], references: [id, cafeId], onDelete: Restrict)
+  recipeVersion       Int?
+  branchId            String
+  warning             String?
+  consumedAt          DateTime  @default(now())
+
+  lines IngredientConsumption[]
+
+  @@unique([id, cafeId])
+  @@unique([orderId, orderItemId])
+  @@index([cafeId, consumedAt])
+  @@index([cafeId, branchId, consumedAt])
+}
+
+model IngredientConsumption {
+  id               String           @id @default(cuid())
+  cafeId           String
+  cafe             Cafe             @relation(fields: [cafeId], references: [id], onDelete: Cascade)
+  consumptionId    String
+  consumption      OrderConsumption @relation(fields: [consumptionId, cafeId], references: [id, cafeId], onDelete: Cascade)
+  ingredientId     String
+  ingredient       Ingredient       @relation(fields: [ingredientId, cafeId], references: [id, cafeId], onDelete: Restrict)
+  ingredientName   String
+  unit             InventoryUnit
+  quantity         Decimal          @db.Decimal(18, 4)
+  unitCost         Decimal          @default(0) @db.Decimal(14, 4)
+  totalCost        Decimal          @default(0) @db.Decimal(14, 4)
+  movementId       String?          @unique
+  batchAllocations Json             @default("[]")
+
+  @@index([cafeId, ingredientId, consumptionId])
+}
+
+model WasteRecord {
+  id           String        @id @default(cuid())
+  cafeId       String
+  cafe         Cafe          @relation(fields: [cafeId], references: [id], onDelete: Cascade)
+  branchId     String
+  branch       Branch        @relation(fields: [branchId, cafeId], references: [id, cafeId], onDelete: Restrict)
+  ingredientId String
+  ingredient   Ingredient    @relation(fields: [ingredientId, cafeId], references: [id, cafeId], onDelete: Restrict)
+  batchId      String?
+  batch        StockBatch?   @relation(fields: [batchId, cafeId], references: [id, cafeId], onDelete: Restrict)
+  quantity     Decimal       @db.Decimal(18, 4)
+  unit         InventoryUnit
+  baseQuantity Decimal       @db.Decimal(18, 4)
+  reason       WasteReason
+  description  String        @default("")
+  evidenceUrl  String        @default("")
+  userId       String
+  movementId   String?       @unique
+  createdAt    DateTime      @default(now())
+
+  @@index([cafeId, branchId, createdAt])
+  @@index([cafeId, ingredientId, createdAt])
+}
+
+model PurchaseOrder {
+  id           String              @id @default(cuid())
+  cafeId       String
+  cafe         Cafe                @relation(fields: [cafeId], references: [id], onDelete: Cascade)
+  branchId     String
+  branch       Branch              @relation(fields: [branchId, cafeId], references: [id, cafeId], onDelete: Restrict)
+  supplierId   String
+  supplier     Supplier            @relation(fields: [supplierId, cafeId], references: [id, cafeId], onDelete: Restrict)
+  number       String
+  status       PurchaseOrderStatus @default(DRAFT)
+  currency     String
+  expectedDate DateTime?
+  notes        String              @default("")
+  createdBy    String
+  submittedAt  DateTime?
+  approvedBy   String?
+  approvedAt   DateTime?
+  orderedAt    DateTime?
+  cancelledAt  DateTime?
+  createdAt    DateTime            @default(now())
+  updatedAt    DateTime            @updatedAt
+
+  lines    PurchaseOrderLine[]
+  receipts PurchaseReceipt[]
+  batches  StockBatch[]
+
+  @@unique([id, cafeId])
+  @@unique([cafeId, number])
+  @@index([cafeId, branchId, status])
+  @@index([cafeId, supplierId, createdAt])
+}
+
+model PurchaseOrderLine {
+  id               String        @id @default(cuid())
+  cafeId           String
+  cafe             Cafe          @relation(fields: [cafeId], references: [id], onDelete: Cascade)
+  purchaseOrderId  String
+  purchaseOrder    PurchaseOrder @relation(fields: [purchaseOrderId, cafeId], references: [id, cafeId], onDelete: Cascade)
+  ingredientId     String
+  ingredient       Ingredient    @relation(fields: [ingredientId, cafeId], references: [id, cafeId], onDelete: Restrict)
+  quantity         Decimal       @db.Decimal(18, 4)
+  unit             InventoryUnit
+  baseQuantity     Decimal       @db.Decimal(18, 4)
+  receivedBase     Decimal       @default(0) @db.Decimal(18, 4)
+  expectedUnitCost Decimal       @db.Decimal(14, 4)
+  expectedBaseCost Decimal       @db.Decimal(14, 4)
+  note             String        @default("")
+
+  receiptLines PurchaseReceiptLine[]
+
+  @@unique([id, cafeId])
+  @@index([cafeId, ingredientId])
+}
+
+model PurchaseReceipt {
+  id              String        @id @default(cuid())
+  cafeId          String
+  cafe            Cafe          @relation(fields: [cafeId], references: [id], onDelete: Cascade)
+  purchaseOrderId String
+  purchaseOrder   PurchaseOrder @relation(fields: [purchaseOrderId, cafeId], references: [id, cafeId], onDelete: Cascade)
+  branchId        String
+  branch          Branch        @relation(fields: [branchId, cafeId], references: [id, cafeId], onDelete: Restrict)
+  supplierId      String
+  supplier        Supplier      @relation(fields: [supplierId, cafeId], references: [id, cafeId], onDelete: Restrict)
+  requestId       String
+  requestHash     String
+  note            String        @default("")
+  receivedBy      String
+  receivedAt      DateTime      @default(now())
+
+  lines PurchaseReceiptLine[]
+
+  @@unique([cafeId, requestId])
+  @@unique([id, cafeId])
+  @@index([cafeId, purchaseOrderId])
+}
+
+model PurchaseReceiptLine {
+  id                  String            @id @default(cuid())
+  cafeId              String
+  cafe                Cafe              @relation(fields: [cafeId], references: [id], onDelete: Cascade)
+  receiptId           String
+  receipt             PurchaseReceipt   @relation(fields: [receiptId, cafeId], references: [id, cafeId], onDelete: Cascade)
+  purchaseOrderLineId String
+  purchaseOrderLine   PurchaseOrderLine @relation(fields: [purchaseOrderLineId, cafeId], references: [id, cafeId], onDelete: Restrict)
+  ingredientId        String
+  ingredient          Ingredient        @relation(fields: [ingredientId, cafeId], references: [id, cafeId], onDelete: Restrict)
+  quantity            Decimal           @db.Decimal(18, 4)
+  unit                InventoryUnit
+  baseQuantity        Decimal           @db.Decimal(18, 4)
+  unitCost            Decimal           @db.Decimal(14, 4)
+  baseUnitCost        Decimal           @db.Decimal(14, 4)
+  batchId             String?           @unique
+  batch               StockBatch?       @relation(fields: [batchId, cafeId], references: [id, cafeId], onDelete: Restrict)
+  note                String            @default("")
+
+  @@unique([batchId, cafeId])
+  @@index([cafeId, ingredientId])
+}
+
+model StockTransfer {
+  id           String         @id @default(cuid())
+  cafeId       String
+  cafe         Cafe           @relation("TransferCafe", fields: [cafeId], references: [id], onDelete: Cascade)
+  number       String
+  fromBranchId String
+  fromBranch   Branch         @relation("TransferFrom", fields: [fromBranchId, cafeId], references: [id, cafeId], onDelete: Restrict)
+  toBranchId   String
+  toBranch     Branch         @relation("TransferTo", fields: [toBranchId, cafeId], references: [id, cafeId], onDelete: Restrict)
+  status       TransferStatus @default(PENDING)
+  notes        String         @default("")
+  createdBy    String
+  approvedBy   String?
+  approvedAt   DateTime?
+  dispatchedBy String?
+  dispatchedAt DateTime?
+  receivedBy   String?
+  receivedAt   DateTime?
+  closedAt     DateTime?
+  rejectedBy   String?
+  rejectedAt   DateTime?
+  rejectReason String         @default("")
+  cancelledBy  String?
+  cancelledAt  DateTime?
+  cancelReason String         @default("")
+  createdAt    DateTime       @default(now())
+  updatedAt    DateTime       @updatedAt
+
+  lines    StockTransferLine[]    @relation("TransferCafe")
+  receipts StockTransferReceipt[] @relation("TransferCafe")
+
+  @@unique([id, cafeId])
+  @@unique([cafeId, number])
+  @@index([cafeId, fromBranchId, status])
+  @@index([cafeId, toBranchId, status])
+}
+
+model StockTransferLine {
+  id           String        @id @default(cuid())
+  cafeId       String
+  cafe         Cafe          @relation(fields: [cafeId], references: [id], onDelete: Cascade)
+  transferId   String
+  transfer     StockTransfer @relation("TransferCafe", fields: [transferId, cafeId], references: [id, cafeId], onDelete: Cascade)
+  branchId     String
+  branch       Branch        @relation(fields: [branchId, cafeId], references: [id, cafeId], onDelete: Restrict)
+  ingredientId String
+  ingredient   Ingredient    @relation(fields: [ingredientId, cafeId], references: [id, cafeId], onDelete: Restrict)
+  quantity     Decimal       @db.Decimal(18, 4)
+  unit         InventoryUnit
+  baseQuantity Decimal       @db.Decimal(18, 4)
+  receivedBase Decimal       @default(0) @db.Decimal(18, 4)
+  unitCost     Decimal       @default(0) @db.Decimal(14, 4)
+
+  receiptLines StockTransferReceiptLine[]
+
+  @@unique([id, cafeId])
+  @@index([cafeId, ingredientId])
+}
+
+model StockTransferReceipt {
+  id          String        @id @default(cuid())
+  cafeId      String
+  cafe        Cafe          @relation(fields: [cafeId], references: [id], onDelete: Cascade)
+  transferId  String
+  transfer    StockTransfer @relation("TransferCafe", fields: [transferId, cafeId], references: [id, cafeId], onDelete: Cascade)
+  branchId    String
+  branch      Branch        @relation(fields: [branchId, cafeId], references: [id, cafeId], onDelete: Restrict)
+  requestId   String
+  requestHash String
+  note        String        @default("")
+  receivedBy  String
+  createdAt   DateTime      @default(now())
+
+  lines StockTransferReceiptLine[]
+
+  @@unique([cafeId, requestId])
+  @@unique([id, cafeId])
+  @@index([cafeId, transferId])
+}
+
+model StockTransferReceiptLine {
+  id             String               @id @default(cuid())
+  cafeId         String
+  cafe           Cafe                 @relation(fields: [cafeId], references: [id], onDelete: Cascade)
+  receiptId      String
+  receipt        StockTransferReceipt @relation(fields: [receiptId, cafeId], references: [id, cafeId], onDelete: Cascade)
+  transferLineId String
+  transferLine   StockTransferLine    @relation(fields: [transferLineId, cafeId], references: [id, cafeId], onDelete: Restrict)
+  branchId       String
+  branch         Branch               @relation(fields: [branchId, cafeId], references: [id, cafeId], onDelete: Restrict)
+  ingredientId   String
+  ingredient     Ingredient           @relation(fields: [ingredientId, cafeId], references: [id, cafeId], onDelete: Restrict)
+  baseQuantity   Decimal              @db.Decimal(18, 4)
+  unitCost       Decimal              @default(0) @db.Decimal(14, 4)
+  batchId        String?
+  batch          StockBatch?          @relation(fields: [batchId, cafeId], references: [id, cafeId], onDelete: Restrict)
+  note           String               @default("")
+
+  @@index([cafeId, transferLineId])
+}
+
+model InventorySettings {
+  cafeId              String              @id
+  cafe                Cafe                @relation(fields: [cafeId], references: [id], onDelete: Cascade)
+  negativeStockPolicy NegativeStockPolicy @default(BLOCK)
+  expiryAlertDays     Int                 @default(3)
+  updatedAt           DateTime            @updatedAt
+}
+
+model InventoryAlert {
+  id             String        @id @default(cuid())
+  cafeId         String
+  cafe           Cafe          @relation(fields: [cafeId], references: [id], onDelete: Cascade)
+  branchId       String?
+  branch         Branch?       @relation(fields: [branchId, cafeId], references: [id, cafeId], onDelete: Restrict)
+  ingredientId   String?
+  ingredient     Ingredient?   @relation(fields: [ingredientId, cafeId], references: [id, cafeId], onDelete: Restrict)
+  type           AlertType
+  severity       AlertSeverity
+  dedupeKey      String
+  title          String
+  detail         String        @default("")
+  referenceType  String?
+  referenceId    String?
+  acknowledgedBy String?
+  acknowledgedAt DateTime?
+  resolvedAt     DateTime?
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+
+  @@unique([cafeId, dedupeKey])
+  @@index([cafeId, branchId, resolvedAt])
+  @@index([cafeId, type, resolvedAt])
+}
+
+model InventoryOperation {
+  id          String   @id @default(cuid())
+  cafeId      String
+  cafe        Cafe     @relation(fields: [cafeId], references: [id], onDelete: Cascade)
+  requestId   String
+  operation   String
+  requestHash String
+  resultId    String
+  createdAt   DateTime @default(now())
+
+  @@unique([cafeId, requestId])
+  @@index([cafeId, createdAt])
+}
+
+model Sequence {
+  cafeId String
+  kind   String
+  value  Int
+  cafe   Cafe   @relation(fields: [cafeId], references: [id], onDelete: Cascade)
+
+  @@id([cafeId, kind])
 }
