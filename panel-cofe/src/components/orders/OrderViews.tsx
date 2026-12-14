@@ -235,7 +235,9 @@ export function OrderActions({ order, quick = false }: { order: Order; quick?: b
             }}
           >
             {busy && <LoaderCircle className="animate-spin" size={15} />}
-            {actions[status]}
+            {status === 'OUT_FOR_DELIVERY' && order.channel && order.channel !== 'ONLINE'
+              ? 'شروع تحویل'
+              : actions[status]}
           </button>
         );
       })}

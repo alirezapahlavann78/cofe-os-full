@@ -20,6 +20,7 @@ import {
 } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiBearerAuth, ApiQuery } from '@nestjs/swagger';
 
+import { CheckoutDto } from '../catalog/catalog.dto';
 import { CurrentCafe, CurrentCafeMembership } from '../common/decorators/current-cafe.decorator';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
 import { Roles } from '../common/decorators/roles.decorator';
@@ -34,6 +35,12 @@ import { OrderService } from './services/order.service';
 @Controller('orders')
 export class OrdersController {
   constructor(private readonly orderService: OrderService) {}
+
+  @Post('pos')
+  @Roles('CAFE_OWNER', 'CAFE_MANAGER', 'CAFE_STAFF', 'BARISTA')
+  async checkout(@Body() input: CheckoutDto, @CurrentCafe() cafeId: string, @CurrentUser() user: AuthUser) {
+    return this.mapToListItem(await this.orderService.checkout(cafeId, user.id, input), user.roles[0]);
+  }
 
   @Post()
   @HttpCode(HttpStatus.CREATED)
@@ -115,11 +122,15 @@ export class OrdersController {
   private mapToListItem(order: OrderWithItems, role: CafeRole): OrderResponseDto {
     return {
       id: order.id,
+      channel: order.channel,
+      tableName: order.tableName,
       userId: order.userId,
       cafeId: order.cafeId,
       cafeName: order.cafe?.name ?? '',
       items: order.items.map((item) => ({
         id: item.id,
+        note: item.note,
+        variantSnapshot: item.variantSnapshot as OrderItem['variantSnapshot'],
         productId: item.productId,
         productNameSnapshot: item.productNameSnapshot,
         productImageSnapshot: item.productImageSnapshot,

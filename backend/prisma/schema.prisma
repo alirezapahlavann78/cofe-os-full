@@ -73,6 +73,9 @@ model Cafe {
   deletedAt     DateTime?
 
   memberships   CafeMembership[]
+  categories    Category[]
+  groups        ModifierGroup[]
+  tables        CafeTable[]
   products      Product[]
   orders        Order[]
 }
@@ -94,49 +97,70 @@ model CafeMembership {
 }
 
 model Product {
-  id              String       @id @default(cuid())
+  id              String    @id @default(cuid())
   cafeId          String
   name            String
   description     String?
-  basePrice       Decimal      @db.Decimal(10, 2)
+  basePrice       Decimal   @db.Decimal(10, 2)
   imageUrl        String?
   category        String
-  isAvailable     Boolean      @default(true)
-  preparationTime Int          @default(10) // minutes
-  sortOrder       Int          @default(0)
-  createdAt       DateTime     @default(now())
-  updatedAt       DateTime     @updatedAt
+  isAvailable     Boolean   @default(true)
+  preparationTime Int       @default(10) // minutes
+  sortOrder       Int       @default(0)
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
   deletedAt       DateTime?
 
-  cafe            Cafe         @relation(fields: [cafeId], references: [id], onDelete: Cascade)
-  orderItems      OrderItem[]
+  cafe         Cafe           @relation(fields: [cafeId], references: [id], onDelete: Cascade)
+  orderItems   OrderItem[]
+  categoryId   String?
+  menuCategory Category?      @relation(fields: [categoryId, cafeId], references: [id, cafeId], onDelete: Restrict)
+  currency     String?
+  sku          String?
+  gallery      String[]       @default([])
+  tags         String[]       @default([])
+  isActive     Boolean        @default(true)
+  featured     Boolean        @default(false)
+  variants     Variant[]
+  links        ProductGroup[]
 
+  @@unique([id, cafeId])
+  @@unique([cafeId, sku])
+  @@index([cafeId, categoryId, sortOrder])
   @@index([cafeId])
   @@index([category])
 }
 
 model Order {
-  id                      String        @id @default(cuid())
-  userId                  String
-  cafeId                  String
-  status                  OrderStatus   @default(PENDING)
-  subtotal                Decimal       @db.Decimal(10, 2)
-  discount                Decimal       @db.Decimal(10, 2) @default(0)
-  deliveryFee             Decimal       @db.Decimal(10, 2) @default(0)
-  total                   Decimal       @db.Decimal(10, 2)
-  currency                String        @default("USD")
-  paymentMethod           PaymentMethod
-  customerNote            String?
-  estimatedPreparationTime Int          @default(0)
-  rejectionReason         String?
-  createdAt               DateTime      @default(now())
-  updatedAt               DateTime      @updatedAt
-  deletedAt               DateTime?
+  id                       String        @id @default(cuid())
+  userId                   String
+  cafeId                   String
+  status                   OrderStatus   @default(PENDING)
+  subtotal                 Decimal       @db.Decimal(10, 2)
+  discount                 Decimal       @default(0) @db.Decimal(10, 2)
+  deliveryFee              Decimal       @default(0) @db.Decimal(10, 2)
+  total                    Decimal       @db.Decimal(10, 2)
+  currency                 String        @default("USD")
+  paymentMethod            PaymentMethod
+  customerNote             String?
+  estimatedPreparationTime Int           @default(0)
+  rejectionReason          String?
+  createdAt                DateTime      @default(now())
+  updatedAt                DateTime      @updatedAt
+  deletedAt                DateTime?
 
-  user                    User          @relation("UserOrders", fields: [userId], references: [id], onDelete: Restrict)
-  cafe                    Cafe          @relation(fields: [cafeId], references: [id], onDelete: Restrict)
-  items                   OrderItem[]
+  user        User          @relation("UserOrders", fields: [userId], references: [id], onDelete: Restrict)
+  cafe        Cafe          @relation(fields: [cafeId], references: [id], onDelete: Restrict)
+  items       OrderItem[]
+  channel     OrderChannel?
+  tableId     String?
+  tableName   String?
+  table       CafeTable?    @relation(fields: [tableId, cafeId], references: [id, cafeId], onDelete: Restrict)
+  requestId   String?
+  requestHash String?
 
+  @@unique([cafeId, userId, requestId])
+  @@index([cafeId, tableId, status])
   @@index([userId])
   @@index([cafeId])
   @@index([cafeId, createdAt])
@@ -145,34 +169,134 @@ model Order {
 }
 
 model OrderItem {
-  id                   String     @id @default(cuid())
+  id                   String   @id @default(cuid())
   orderId              String
   productId            String
   productNameSnapshot  String
   productImageSnapshot String?
-  unitPriceSnapshot    Decimal    @db.Decimal(10, 2)
+  unitPriceSnapshot    Decimal  @db.Decimal(10, 2)
   quantity             Int
-  modifiersSnapshot    Json       @default("[]")
-  subtotal             Decimal    @db.Decimal(10, 2)
-  createdAt            DateTime   @default(now())
+  note                 String?
+  variantSnapshot      Json?
+  modifiersSnapshot    Json     @default("[]")
+  subtotal             Decimal  @db.Decimal(10, 2)
+  createdAt            DateTime @default(now())
 
-  order                Order      @relation(fields: [orderId], references: [id], onDelete: Cascade)
-  product              Product    @relation(fields: [productId], references: [id], onDelete: Restrict)
+  order   Order   @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  product Product @relation(fields: [productId], references: [id], onDelete: Restrict)
 
   @@index([orderId])
   @@index([productId])
 }
 
 model Session {
-  id          String   @id @default(uuid())
+  id          String    @id @default(uuid())
   userId      String
-  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-  refreshHash String   @unique
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  refreshHash String    @unique
   expiresAt   DateTime
   revokedAt   DateTime?
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
 
   @@index([userId, revokedAt])
   @@index([expiresAt])
+}
+
+enum OrderChannel {
+  COUNTER
+  DINE_IN
+  TAKEAWAY
+  ONLINE
+}
+
+model Category {
+  id          String    @id @default(cuid())
+  cafeId      String
+  cafe        Cafe      @relation(fields: [cafeId], references: [id])
+  name        String
+  english     String    @default("")
+  description String    @default("")
+  imageUrl    String    @default("")
+  visible     Boolean   @default(true)
+  compact     Boolean   @default(false)
+  archived    Boolean   @default(false)
+  sortOrder   Int       @default(0)
+  products    Product[]
+
+  @@unique([id, cafeId])
+  @@unique([cafeId, name])
+}
+
+model Variant {
+  id          String  @id @default(cuid())
+  cafeId      String
+  productId   String
+  product     Product @relation(fields: [productId, cafeId], references: [id, cafeId])
+  name        String
+  sku         String?
+  price       Decimal @db.Decimal(10, 2)
+  isAvailable Boolean @default(true)
+  sortOrder   Int     @default(0)
+
+  @@unique([productId, name])
+  @@unique([cafeId, sku])
+}
+
+model ModifierGroup {
+  id          String           @id @default(cuid())
+  cafeId      String
+  cafe        Cafe             @relation(fields: [cafeId], references: [id])
+  name        String
+  currency    String
+  min         Int
+  max         Int
+  isAvailable Boolean          @default(true)
+  sortOrder   Int              @default(0)
+  options     ModifierOption[]
+  links       ProductGroup[]
+
+  @@unique([id, cafeId])
+  @@unique([cafeId, name])
+}
+
+model ModifierOption {
+  id          String        @id @default(cuid())
+  cafeId      String
+  groupId     String
+  group       ModifierGroup @relation(fields: [groupId, cafeId], references: [id, cafeId])
+  name        String
+  price       Decimal       @db.Decimal(10, 2)
+  isAvailable Boolean       @default(true)
+  sortOrder   Int           @default(0)
+
+  @@unique([groupId, name])
+}
+
+model ProductGroup {
+  cafeId    String
+  productId String
+  groupId   String
+  product   Product       @relation(fields: [productId, cafeId], references: [id, cafeId])
+  group     ModifierGroup @relation(fields: [groupId, cafeId], references: [id, cafeId])
+
+  @@id([cafeId, productId, groupId])
+  @@index([cafeId, groupId])
+}
+
+model CafeTable {
+  id          String  @id @default(cuid())
+  cafeId      String
+  cafe        Cafe    @relation(fields: [cafeId], references: [id])
+  name        String
+  description String  @default("")
+  section     String  @default("")
+  capacity    Int
+  isActive    Boolean @default(true)
+  sortOrder   Int     @default(0)
+  token       String? @unique
+  orders      Order[]
+
+  @@unique([id, cafeId])
+  @@unique([cafeId, name])
 }

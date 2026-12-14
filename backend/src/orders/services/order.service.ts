@@ -1,12 +1,21 @@
+import type { Checkout } from '@cafe/contracts';
 import type { AuthUser, CafeRole } from '@cafe/contracts/auth';
 import { type OrderQuery, OrderStatus, PaymentMethod } from '@cafe/contracts/orders';
-import { ConflictException, Injectable, NotFoundException, ForbiddenException, BadRequestException } from '@nestjs/common';
+import {
+  ConflictException,
+  Injectable,
+  NotFoundException,
+  ForbiddenException,
+  BadRequestException,
+} from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { Decimal } from '@prisma/client/runtime/library';
 
 import { OrderEventEmitter } from '../../events/order-events';
 import { allowedStatuses, canTransition, getValidNextStatuses } from '../policies/order-transition.policy';
 import { OrderRepository, OrderWithItems } from '../repositories/order.repository';
+
+import { placeOrder } from './checkout';
 
 interface CreateOrderInput {
   userId: string;
@@ -44,6 +53,12 @@ export class OrderService {
     }
   }
 
+  async checkout(cafeId: string, userId: string, input: Checkout) {
+    const { order, created } = await placeOrder(this.orderRepository, cafeId, userId, input);
+    if (created) await this.emitStatusEvent(order, OrderStatus.PENDING, OrderStatus.PENDING);
+    return order;
+  }
+
   async createOrder(input: CreateOrderInput): Promise<OrderWithItems> {
     if (input.items.length === 0) {
       throw new BadRequestException('Order must have at least one item');
@@ -55,9 +70,20 @@ export class OrderService {
       }
     }
 
+    // Legacy uncategorized products only. Configured menus must pass checkout validation.
+    if (input.currency !== 'USD' || input.items.some((i) => i.modifiers?.length))
+      throw new BadRequestException();
     const productIds = input.items.map((i) => i.productId);
     const products = await this.orderRepository.prisma.product.findMany({
-      where: { id: { in: productIds }, cafeId: input.cafeId, isAvailable: true, deletedAt: null },
+      where: {
+        id: { in: productIds },
+        cafeId: input.cafeId,
+        categoryId: null,
+        currency: null,
+        isActive: true,
+        isAvailable: true,
+        deletedAt: null,
+      },
     });
 
     if (products.length !== productIds.length) {
@@ -106,6 +132,8 @@ export class OrderService {
       throw new BadRequestException('Total must not be negative');
     }
 
+    if (!discount.isZero() || !deliveryFee.isZero() || total.gt('99999999.99'))
+      throw new BadRequestException();
     const order = await this.orderRepository.create(input.userId, input.cafeId, {
       status: OrderStatus.PENDING,
       subtotal,

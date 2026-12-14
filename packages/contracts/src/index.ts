@@ -20,3 +20,4 @@ export {
   ORDER_STATUSES,
   PAYMENT_METHODS,
 } from "./orders";
+export * from './catalog';

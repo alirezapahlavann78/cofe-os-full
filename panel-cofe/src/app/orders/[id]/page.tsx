@@ -1,5 +1,6 @@
 'use client';
 import { useParams } from 'next/navigation';
+import { channels } from '@cafe/contracts';
 import Link from 'next/link';
 import { ArrowRight, Store, UserRound } from 'lucide-react';
 import type { OrderResponseDto as Order } from '@cafe/contracts/orders';
@@ -38,6 +39,11 @@ function OrderDetailsPanel({ order: o }: { order: Order }) {
               <div>
                 <strong>{item.productNameSnapshot}</strong>
                 <p>
+                  {[item.variantSnapshot?.name, ...item.modifiersSnapshot.map((m) => m.name), item.note]
+                    .filter(Boolean)
+                    .join(' · ')}
+                </p>
+                <p>
                   {toFa(item.quantity)} × {money(item.unitPriceSnapshot)}
                 </p>
               </div>
@@ -68,6 +74,9 @@ function OrderDetailsPanel({ order: o }: { order: Order }) {
           <p>
             <UserRound size={18} />
             ثبت‌کننده: {o.customer?.name || '—'}
+          </p>
+          <p>
+            {o.channel && channels[o.channel]} {o.tableName}
           </p>
           <p>روش پرداخت: {PAYMENT_METHOD_LABELS[o.paymentMethod]}</p>
           <p>

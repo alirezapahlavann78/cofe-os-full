@@ -2,6 +2,7 @@ import '@fontsource-variable/vazirmatn';
 import type { Metadata } from 'next';
 import './globals.css';
 import './operations.css';
+import './catalog.css';
 import { SessionGate } from '@/components/auth/SessionGate';
 
 export const metadata: Metadata = {
