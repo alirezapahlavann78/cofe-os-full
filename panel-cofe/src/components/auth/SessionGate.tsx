@@ -8,6 +8,14 @@ import { AppShell } from '@/components/shell/AppShell';
 import { AuthFrame } from './AuthFrame';
 
 const Session = createContext<{ user: CurrentUser; logout: () => Promise<void> } | null>(null);
+export function useCafeRole() {
+  const session = useContext(Session)!;
+  const cafe = session.user.memberships.find((m) => m.cafeId === sessionStorage.getItem(selectionKey));
+  return {
+    manage: cafe?.role === 'CAFE_OWNER' || cafe?.role === 'CAFE_MANAGER',
+    identity: session.user.id + ':' + cafe?.cafeId,
+  };
+}
 export const roleNames = {
   CAFE_OWNER: 'مالک کافه',
   CAFE_MANAGER: 'مدیر کافه',
@@ -71,7 +79,7 @@ export function CafePicker() {
 export function SessionGate({ children }: { children: ReactNode }) {
   const path = usePathname();
   const router = useRouter();
-  const open = path === '/login' || path === '/register';
+  const open = path.startsWith('/m/') || path === '/login' || path === '/register';
   const [session, setSession] = useState<{ path: string; user: CurrentUser; active?: CafeMembership }>();
   const [error, setError] = useState('');
   const [retry, setRetry] = useState(0);
@@ -159,6 +167,16 @@ export function SessionGate({ children }: { children: ReactNode }) {
         در حال بررسی حساب…
       </div>
     );
+  if (path.startsWith('/menu/') && !['CAFE_OWNER', 'CAFE_MANAGER'].includes(session.active?.role ?? '')) {
+    return (
+      <AuthFrame>
+        <h1>ویرایش منو فقط برای مدیر یا مالک مجاز است.</h1>
+        <button className="auth-primary" onClick={() => router.replace('/menu')}>
+          نمایش منو
+        </button>
+      </AuthFrame>
+    );
+  }
   return (
     <Session.Provider value={{ user: session.user, logout }}>
       {path === '/select-cafe'

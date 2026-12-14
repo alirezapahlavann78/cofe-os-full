@@ -54,6 +54,8 @@ export interface OrderModifierSnapshot {
 }
 
 export interface OrderItem {
+  note?: string | null;
+  variantSnapshot?: { name: string; price: string } | null;
   id: string;
   productId: string;
   productNameSnapshot: string;
@@ -65,6 +67,8 @@ export interface OrderItem {
 }
 
 export interface Order {
+  channel?: import('./catalog').Channel | null;
+  tableName?: string | null;
   allowedStatuses?: OrderStatus[];
   rejectionReason?: string | null;
   id: string;

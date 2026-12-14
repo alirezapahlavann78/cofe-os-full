@@ -1,5 +1,6 @@
 'use client';
 import { useEffect, useState } from 'react';
+import { channels } from '@cafe/contracts';
 import Link from 'next/link';
 import { Clock3, ChevronLeft, StickyNote } from 'lucide-react';
 import { KITCHEN_STATUSES, type OrderResponseDto as Order } from '@cafe/contracts/orders';
@@ -29,6 +30,11 @@ function KitchenOrderCard({ order, now }: { order: Order; now: number }) {
         <bdi dir="ltr">#{shortId(order)}</bdi>
         <ChevronLeft size={17} />
       </Link>
+      {order.channel && (
+        <strong>
+          {channels[order.channel]} · {order.tableName}
+        </strong>
+      )}
       <div className="ticket-info">
         <OrderStatusBadge status={order.status} />
         <span>
@@ -41,7 +47,14 @@ function KitchenOrderCard({ order, now }: { order: Order; now: number }) {
         {order.items.map((i) => (
           <li key={i.id}>
             <b>{toFa(i.quantity)}</b>
-            {i.productNameSnapshot}
+            <span>
+              {i.productNameSnapshot}
+              <small className="block">
+                {[i.variantSnapshot?.name, ...i.modifiersSnapshot.map((m) => m.name), i.note]
+                  .filter(Boolean)
+                  .join(' · ')}
+              </small>
+            </span>
           </li>
         ))}
       </ul>

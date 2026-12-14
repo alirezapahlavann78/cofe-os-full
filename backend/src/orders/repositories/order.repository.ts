@@ -28,7 +28,7 @@ export interface PaginatedOrders {
 export class OrderRepository {
   constructor(public readonly prisma: PrismaService) {}
 
-  private readonly orderInclude = {
+  readonly orderInclude = {
     user: { select: { id: true, name: true, email: true } },
     cafe: { select: { id: true, name: true } },
     items: {

@@ -6,17 +6,22 @@ const prisma = new PrismaClient();
 async function main() {
   console.log('🌱 Starting deterministic seed...');
 
-  // Clean existing data (only in development)
-  if (process.env.NODE_ENV !== 'production') {
-    await cleanDatabase();
+  const url = new URL(process.env.DATABASE_URL ?? '');
+  const password = process.env.CAFE_TEST_SEED_PASSWORD;
+  if (process.env.NODE_ENV !== 'test' || url.hostname !== '127.0.0.1' ||
+      url.pathname !== '/cafe_test' || url.search || !password || password.length < 12 || Buffer.byteLength(password)>72) {
+    throw new Error('Seed requires explicit isolated test settings');
   }
+  const passwordHash = await bcrypt.hash(password, 12);
+  await prisma.$transaction(seed => insertFixtures(seed, passwordHash), {timeout:30000});
+  console.log('Seed committed');
+}
 
-  const passwordHash = await bcrypt.hash('password123', 12);
-
+async function insertFixtures(prisma: Prisma.TransactionClient, passwordHash: string) {
   // Create users
   const users = await Promise.all([
     prisma.user.upsert({
-      where: { email: 'owner@cafe-a.com' },
+      where: { externalId: 'ext-user-owner-a' },
       update: {},
       create: {
         email: 'owner@cafe-a.com',
@@ -28,7 +33,7 @@ async function main() {
       },
     }),
     prisma.user.upsert({
-      where: { email: 'manager@cafe-a.com' },
+      where: { externalId: 'ext-user-manager-a' },
       update: {},
       create: {
         email: 'manager@cafe-a.com',
@@ -40,7 +45,7 @@ async function main() {
       },
     }),
     prisma.user.upsert({
-      where: { email: 'barista@cafe-a.com' },
+      where: { externalId: 'ext-user-barista-a' },
       update: {},
       create: {
         email: 'barista@cafe-a.com',
@@ -52,7 +57,7 @@ async function main() {
       },
     }),
     prisma.user.upsert({
-      where: { email: 'staff@cafe-a.com' },
+      where: { externalId: 'ext-user-staff-a' },
       update: {},
       create: {
         email: 'staff@cafe-a.com',
@@ -64,7 +69,7 @@ async function main() {
       },
     }),
     prisma.user.upsert({
-      where: { email: 'owner@cafe-b.com' },
+      where: { externalId: 'ext-user-owner-b' },
       update: {},
       create: {
         email: 'owner@cafe-b.com',
@@ -76,7 +81,7 @@ async function main() {
       },
     }),
     prisma.user.upsert({
-      where: { email: 'customer@test.com' },
+      where: { externalId: 'ext-user-customer' },
       update: {},
       create: {
         email: 'customer@test.com',
@@ -94,9 +99,10 @@ async function main() {
   // Create cafes
   const cafes = await Promise.all([
     prisma.cafe.upsert({
-      where: { slug: 'cafe-a' },
+      where: { id: 'seed-cafe-a' },
       update: {},
       create: {
+        id: 'seed-cafe-a',
         name: 'Cafe Alpha',
         slug: 'cafe-a',
         description: 'Premium coffee shop in downtown',
@@ -117,9 +123,10 @@ async function main() {
       },
     }),
     prisma.cafe.upsert({
-      where: { slug: 'cafe-b' },
+      where: { id: 'seed-cafe-b' },
       update: {},
       create: {
+        id: 'seed-cafe-b',
         name: 'Cafe Beta',
         slug: 'cafe-b',
         description: 'Cozy neighborhood cafe',
@@ -148,32 +155,38 @@ async function main() {
     // Cafe A memberships
     prisma.cafeMembership.upsert({
       where: { userId_cafeId: { userId: ownerA.id, cafeId: cafeA.id } },
-      update: { role: UserRole.CAFE_OWNER, isActive: true },
+      update: {},
       create: { userId: ownerA.id, cafeId: cafeA.id, role: UserRole.CAFE_OWNER },
     }),
     prisma.cafeMembership.upsert({
       where: { userId_cafeId: { userId: managerA.id, cafeId: cafeA.id } },
-      update: { role: UserRole.CAFE_MANAGER, isActive: true },
+      update: {},
       create: { userId: managerA.id, cafeId: cafeA.id, role: UserRole.CAFE_MANAGER },
     }),
     prisma.cafeMembership.upsert({
       where: { userId_cafeId: { userId: baristaA.id, cafeId: cafeA.id } },
-      update: { role: UserRole.BARISTA, isActive: true },
+      update: {},
       create: { userId: baristaA.id, cafeId: cafeA.id, role: UserRole.BARISTA },
     }),
     prisma.cafeMembership.upsert({
       where: { userId_cafeId: { userId: staffA.id, cafeId: cafeA.id } },
-      update: { role: UserRole.CAFE_STAFF, isActive: true },
+      update: {},
       create: { userId: staffA.id, cafeId: cafeA.id, role: UserRole.CAFE_STAFF },
     }),
     // Cafe B memberships
     prisma.cafeMembership.upsert({
       where: { userId_cafeId: { userId: ownerB.id, cafeId: cafeB.id } },
-      update: { role: UserRole.CAFE_OWNER, isActive: true },
+      update: {},
       create: { userId: ownerB.id, cafeId: cafeB.id, role: UserRole.CAFE_OWNER },
     }),
   ]);
 
+  for (const cafe of cafes) {
+    for (const name of ['COFFEE','PASTRY']) {
+      const id = `${cafe.id}-${name}`;
+      await prisma.category.upsert({where:{id},update:{},create:{id,cafeId:cafe.id,name}});
+    }
+  }
   // Create products for Cafe A
   const productsA = await Promise.all([
     prisma.product.upsert({
@@ -186,6 +199,8 @@ async function main() {
         description: 'Classic Italian espresso',
         basePrice: new Prisma.Decimal('3.50'),
         category: 'COFFEE',
+        categoryId: `${cafeA.id}-COFFEE`,
+        currency: 'USD',
         preparationTime: 2,
         sortOrder: 1,
       },
@@ -200,6 +215,8 @@ async function main() {
         description: 'Espresso with steamed milk',
         basePrice: new Prisma.Decimal('5.00'),
         category: 'COFFEE',
+        categoryId: `${cafeA.id}-COFFEE`,
+        currency: 'USD',
         preparationTime: 3,
         sortOrder: 2,
       },
@@ -214,6 +231,8 @@ async function main() {
         description: 'Espresso with foamed milk',
         basePrice: new Prisma.Decimal('4.50'),
         category: 'COFFEE',
+        categoryId: `${cafeA.id}-COFFEE`,
+        currency: 'USD',
         preparationTime: 3,
         sortOrder: 3,
       },
@@ -228,6 +247,8 @@ async function main() {
         description: 'Freshly baked butter croissant',
         basePrice: new Prisma.Decimal('4.00'),
         category: 'PASTRY',
+        categoryId: `${cafeA.id}-PASTRY`,
+        currency: 'USD',
         preparationTime: 1,
         sortOrder: 10,
       },
@@ -246,6 +267,8 @@ async function main() {
         description: 'Espresso with hot water',
         basePrice: new Prisma.Decimal('3.00'),
         category: 'COFFEE',
+        categoryId: `${cafeB.id}-COFFEE`,
+        currency: 'USD',
         preparationTime: 2,
         sortOrder: 1,
       },
@@ -260,6 +283,8 @@ async function main() {
         description: 'Espresso with chocolate and steamed milk',
         basePrice: new Prisma.Decimal('5.50'),
         category: 'COFFEE',
+        categoryId: `${cafeB.id}-COFFEE`,
+        currency: 'USD',
         preparationTime: 4,
         sortOrder: 2,
       },
@@ -274,6 +299,8 @@ async function main() {
         description: 'Fresh blueberry muffin',
         basePrice: new Prisma.Decimal('3.50'),
         category: 'PASTRY',
+        categoryId: `${cafeB.id}-PASTRY`,
+        currency: 'USD',
         preparationTime: 1,
         sortOrder: 10,
       },
@@ -468,65 +495,20 @@ async function main() {
     },
   ];
 
-  // Insert all orders
-  for (const orderData of ordersData) {
-    await prisma.order.create({
-      data: {
-        userId: orderData.userId,
-        cafeId: orderData.cafeId,
-        status: orderData.status,
-        subtotal: orderData.subtotal,
-        discount: orderData.discount,
-        deliveryFee: orderData.deliveryFee,
-        total: orderData.total,
-        currency: orderData.currency,
-        paymentMethod: orderData.paymentMethod,
-        customerNote: orderData.customerNote,
-        estimatedPreparationTime: orderData.estimatedPreparationTime,
-        items: { create: orderData.items },
-      },
-    });
+  for (const [index,order] of [...ordersData,...cafeBOrdersData].entries()) {
+    const id = `seed-order-${index}`;
+    await prisma.order.upsert({where:{id},update:{},create:{...order,id,items:{create:order.items}}});
   }
 
-  for (const orderData of cafeBOrdersData) {
-    await prisma.order.create({
-      data: {
-        userId: orderData.userId,
-        cafeId: orderData.cafeId,
-        status: orderData.status,
-        subtotal: orderData.subtotal,
-        discount: orderData.discount,
-        deliveryFee: orderData.deliveryFee,
-        total: orderData.total,
-        currency: orderData.currency,
-        paymentMethod: orderData.paymentMethod,
-        customerNote: orderData.customerNote,
-        estimatedPreparationTime: orderData.estimatedPreparationTime,
-        items: { create: orderData.items },
-      },
-    });
-  }
-
-  console.log('✅ Seed completed successfully!');
   console.log(`   Users: ${users.length}`);
   console.log(`   Cafes: ${cafes.length}`);
   console.log(`   Products: ${productsA.length + productsB.length}`);
   console.log(`   Orders: ${ordersData.length + cafeBOrdersData.length}`);
 }
 
-async function cleanDatabase() {
-  console.log('🧹 Cleaning database...');
-  const models = ['OrderItem', 'Order', 'Product', 'CafeMembership', 'Cafe', 'User'];
-  for (const model of models) {
-    if (typeof (prisma as any)[model.toLowerCase()]?.deleteMany === 'function') {
-      await (prisma as any)[model.toLowerCase()].deleteMany();
-    }
-  }
-}
-
 main()
-  .catch((e) => {
-    console.error('❌ Seed failed:', e);
+  .catch(() => {
+    console.error('Seed failed. Check isolated test settings and fixture conflicts.');
     process.exit(1);
   })
   .finally(async () => {
