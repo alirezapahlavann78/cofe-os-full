@@ -1,5 +1,9 @@
 generator client {
-  provider = "prisma-client-js"
+  provider        = "prisma-client-js"
+  // driverAdapters lets the sandbox run on the WASM engine + pg driver when the
+  // native query engine binary cannot be downloaded; production may omit the adapter.
+  previewFeatures = ["driverAdapters"]
+  engineType      = "wasm"
 }
 
 datasource db {
@@ -33,6 +37,8 @@ enum PaymentMethod {
   WALLET
   SNAPP_PAY
   TARA
+  CARD
+  BANK_TRANSFER
   OTHER
 }
 
@@ -103,6 +109,16 @@ model Cafe {
   orderConsumptions      OrderConsumption[]
   ingredientConsumptions IngredientConsumption[]
   sequences              Sequence[]
+  payments               Payment[]
+  refunds                Refund[]
+  cashRegisters          CashRegister[]
+  registerSessions       RegisterSession[]
+  cashTransactions       CashTransaction[]
+  expenses               Expense[]
+  reconciliations        Reconciliation[]
+  financeOperations      FinanceOperation[]
+  financeSettings        FinanceSettings?
+  auditLogs              AuditLog[]
 }
 
 model CafeMembership {
@@ -189,7 +205,13 @@ model Order {
   branchId     String?
   branch       Branch?            @relation(fields: [branchId, cafeId], references: [id, cafeId], onDelete: Restrict)
   consumptions OrderConsumption[]
+  payments     Payment[]          @relation("OrderPayments")
 
+  paymentStatus  OrderPaymentStatus @default(UNPAID)
+  paidAmount     Decimal            @default(0) @db.Decimal(12, 2)
+  refundedAmount Decimal            @default(0) @db.Decimal(12, 2)
+
+  @@unique([id, cafeId])
   @@unique([cafeId, userId, requestId])
   @@index([cafeId, tableId, status])
   @@index([userId])
@@ -443,6 +465,12 @@ model Branch {
   transferReceipts     StockTransferReceipt[]
   transferReceiptLines StockTransferReceiptLine[]
   wasteRecords         WasteRecord[]
+  payments             Payment[]
+  cashRegisters        CashRegister[]
+  registerSessions     RegisterSession[]
+  cashTransactions     CashTransaction[]
+  expenses             Expense[]
+  reconciliations      Reconciliation[]
 
   @@unique([id, cafeId])
   @@unique([cafeId, code])
@@ -1010,4 +1038,282 @@ model Sequence {
   cafe   Cafe   @relation(fields: [cafeId], references: [id], onDelete: Cascade)
 
   @@id([cafeId, kind])
+}
+
+// ---------- Sprint 06: finance, cash register and payments ----------
+
+enum PaymentStatus {
+  PENDING
+  COMPLETED
+  FAILED
+  CANCELLED
+  PARTIALLY_REFUNDED
+  REFUNDED
+}
+
+enum OrderPaymentStatus {
+  UNPAID
+  PARTIALLY_PAID
+  PAID
+  PARTIALLY_REFUNDED
+  REFUNDED
+}
+
+enum RegisterSessionStatus {
+  OPEN
+  CLOSED
+}
+
+enum CashDirection {
+  INFLOW
+  OUTFLOW
+}
+
+enum CashKind {
+  PAYMENT
+  EXPENSE
+  REFUND
+  MANUAL_IN
+  MANUAL_OUT
+  ADJUSTMENT
+}
+
+enum ExpenseStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+enum RefundStatus {
+  PENDING
+  COMPLETED
+  REJECTED
+}
+
+enum ReconciliationStatus {
+  BALANCED
+  DISCREPANCY
+  RESOLVED
+}
+
+model Payment {
+  id          String           @id @default(cuid())
+  cafeId      String
+  cafe        Cafe             @relation(fields: [cafeId], references: [id], onDelete: Cascade)
+  orderId     String
+  order       Order            @relation("OrderPayments", fields: [orderId, cafeId], references: [id, cafeId], onDelete: Restrict)
+  branchId    String
+  branch      Branch           @relation(fields: [branchId, cafeId], references: [id, cafeId], onDelete: Restrict)
+  sessionId   String?
+  session     RegisterSession? @relation(fields: [sessionId, cafeId], references: [id, cafeId], onDelete: Restrict)
+  cashierId   String
+  method      PaymentMethod
+  amount      Decimal          @db.Decimal(12, 2)
+  currency    String
+  status      PaymentStatus    @default(COMPLETED)
+  reference   String           @default("")
+  note        String           @default("")
+  requestId   String
+  createdAt   DateTime         @default(now())
+  completedAt DateTime?
+  refunds     Refund[]
+
+  @@unique([id, cafeId])
+  @@index([cafeId, createdAt])
+  @@index([cafeId, orderId])
+  @@index([cafeId, branchId, createdAt])
+  @@index([cafeId, status])
+  @@index([cafeId, method, createdAt])
+}
+
+model Refund {
+  id           String        @id @default(cuid())
+  cafeId       String
+  cafe         Cafe          @relation(fields: [cafeId], references: [id], onDelete: Cascade)
+  paymentId    String
+  payment      Payment       @relation(fields: [paymentId, cafeId], references: [id, cafeId], onDelete: Restrict)
+  orderId      String
+  amount       Decimal       @db.Decimal(12, 2)
+  currency     String
+  method       PaymentMethod
+  reason       String
+  reference    String        @default("")
+  status       RefundStatus  @default(PENDING)
+  sessionId    String?
+  createdBy    String
+  approvedBy   String?
+  approvedAt   DateTime?
+  rejectReason String        @default("")
+  createdAt    DateTime      @default(now())
+
+  @@unique([id, cafeId])
+  @@index([cafeId, createdAt])
+  @@index([cafeId, orderId])
+  @@index([cafeId, status])
+}
+
+model CashRegister {
+  id        String            @id @default(cuid())
+  cafeId    String
+  cafe      Cafe              @relation(fields: [cafeId], references: [id], onDelete: Cascade)
+  branchId  String
+  branch    Branch            @relation(fields: [branchId, cafeId], references: [id, cafeId], onDelete: Restrict)
+  name      String
+  code      String            @default("")
+  isActive  Boolean           @default(true)
+  createdAt DateTime          @default(now())
+  updatedAt DateTime          @updatedAt
+  sessions  RegisterSession[]
+
+  @@unique([id, cafeId])
+  @@unique([cafeId, branchId, name])
+  @@index([cafeId, branchId, isActive])
+}
+
+model RegisterSession {
+  id              String                @id @default(cuid())
+  cafeId          String
+  cafe            Cafe                  @relation(fields: [cafeId], references: [id], onDelete: Cascade)
+  registerId      String
+  register        CashRegister          @relation(fields: [registerId, cafeId], references: [id, cafeId], onDelete: Restrict)
+  branchId        String
+  branch          Branch                @relation(fields: [branchId, cafeId], references: [id, cafeId], onDelete: Restrict)
+  openedBy        String
+  openedAt        DateTime              @default(now())
+  openingBalance  Decimal               @db.Decimal(12, 2)
+  status          RegisterSessionStatus @default(OPEN)
+  closedBy        String?
+  closedAt        DateTime?
+  expectedClosing Decimal?              @db.Decimal(12, 2)
+  countedClosing  Decimal?              @db.Decimal(12, 2)
+  discrepancy     Decimal?              @db.Decimal(12, 2)
+  closeNote       String                @default("")
+  createdAt       DateTime              @default(now())
+  transactions    CashTransaction[]
+  payments        Payment[]
+
+  @@unique([id, cafeId])
+  @@index([cafeId, branchId, status])
+  @@index([cafeId, registerId, status])
+}
+
+model CashTransaction {
+  id         String          @id @default(cuid())
+  cafeId     String
+  cafe       Cafe            @relation(fields: [cafeId], references: [id], onDelete: Cascade)
+  sessionId  String
+  session    RegisterSession @relation(fields: [sessionId, cafeId], references: [id, cafeId], onDelete: Restrict)
+  registerId String
+  branchId   String
+  direction  CashDirection
+  kind       CashKind
+  amount     Decimal         @db.Decimal(12, 2)
+  paymentId  String?
+  expenseId  String?
+  refundId   String?
+  note       String          @default("")
+  createdBy  String
+  createdAt  DateTime        @default(now())
+  Branch     Branch          @relation(fields: [branchId], references: [id])
+
+  @@index([cafeId, branchId, createdAt])
+  @@index([cafeId, sessionId])
+  @@index([cafeId, kind, createdAt])
+}
+
+model Expense {
+  id           String        @id @default(cuid())
+  cafeId       String
+  cafe         Cafe          @relation(fields: [cafeId], references: [id], onDelete: Cascade)
+  branchId     String
+  branch       Branch        @relation(fields: [branchId, cafeId], references: [id, cafeId], onDelete: Restrict)
+  sessionId    String?
+  category     String
+  amount       Decimal       @db.Decimal(12, 2)
+  currency     String
+  expenseDate  DateTime
+  description  String
+  notes        String        @default("")
+  receiptUrl   String        @default("")
+  method       PaymentMethod
+  status       ExpenseStatus @default(PENDING)
+  createdBy    String
+  approvedBy   String?
+  approvedAt   DateTime?
+  rejectReason String        @default("")
+  archivedAt   DateTime?
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @updatedAt
+
+  @@unique([id, cafeId])
+  @@index([cafeId, branchId, expenseDate])
+  @@index([cafeId, status])
+  @@index([cafeId, category])
+}
+
+model Reconciliation {
+  id               String               @id @default(cuid())
+  cafeId           String
+  cafe             Cafe                 @relation(fields: [cafeId], references: [id], onDelete: Cascade)
+  branchId         String
+  branch           Branch               @relation(fields: [branchId, cafeId], references: [id, cafeId], onDelete: Restrict)
+  date             DateTime
+  currency         String
+  paymentsByMethod Json
+  paymentsTotal    Decimal              @db.Decimal(12, 2)
+  refundsTotal     Decimal              @db.Decimal(12, 2)
+  expensesTotal    Decimal              @db.Decimal(12, 2)
+  outstandingTotal Decimal              @db.Decimal(12, 2)
+  expectedCash     Decimal              @db.Decimal(12, 2)
+  recordedCash     Decimal              @db.Decimal(12, 2)
+  discrepancy      Decimal              @db.Decimal(12, 2)
+  status           ReconciliationStatus @default(BALANCED)
+  note             String               @default("")
+  snapshot         Json
+  computedAt       DateTime             @default(now())
+  createdBy        String
+  resolvedBy       String?
+  resolvedAt       DateTime?
+
+  @@unique([id, cafeId])
+  @@index([cafeId, branchId, date])
+}
+
+model FinanceSettings {
+  cafeId            String   @id
+  cafe              Cafe     @relation(fields: [cafeId], references: [id], onDelete: Cascade)
+  expenseCategories Json     @default("[]")
+  updatedAt         DateTime @updatedAt
+}
+
+model FinanceOperation {
+  id          String   @id @default(cuid())
+  cafeId      String
+  cafe        Cafe     @relation(fields: [cafeId], references: [id], onDelete: Cascade)
+  requestId   String
+  operation   String
+  requestHash String
+  resultId    String
+  createdAt   DateTime @default(now())
+
+  @@unique([cafeId, requestId])
+  @@index([cafeId, createdAt])
+}
+
+model AuditLog {
+  id         String   @id @default(cuid())
+  cafeId     String
+  cafe       Cafe     @relation(fields: [cafeId], references: [id], onDelete: Cascade)
+  branchId   String?
+  actorId    String
+  action     String
+  entityType String
+  entityId   String
+  before     Json?
+  after      Json?
+  requestId  String?
+  createdAt  DateTime @default(now())
+
+  @@index([cafeId, createdAt])
+  @@index([cafeId, entityType, entityId])
 }

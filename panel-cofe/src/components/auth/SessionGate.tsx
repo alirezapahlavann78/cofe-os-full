@@ -9,7 +9,9 @@ import { AuthFrame } from './AuthFrame';
 
 const Session = createContext<{ user: CurrentUser; logout: () => Promise<void> } | null>(null);
 export function useCafeRole() {
-  const session = useContext(Session)!;
+  const session = useContext(Session);
+  // Outside the gate (unit tests, error boundaries) report a read-only view instead of crashing.
+  if (!session) return { manage: false, role: '', identity: '' };
   const cafe = session.user.memberships.find((m) => m.cafeId === sessionStorage.getItem(selectionKey));
   return {
     manage: cafe?.role === 'CAFE_OWNER' || cafe?.role === 'CAFE_MANAGER',
