@@ -11,6 +11,10 @@ import {
   ArrowLeftRight,
   Truck,
   FileText,
+  Wallet,
+  Receipt,
+  Banknote,
+  Scale,
 } from 'lucide-react';
 export const NAV_ITEMS = [
   { href: '/dashboard', label: 'داشبورد', icon: LayoutDashboard },
@@ -20,6 +24,7 @@ export const NAV_ITEMS = [
   { href: '/pos', label: 'صندوق فروش', icon: ShoppingBasket },
   { href: '/tables', label: 'میزها', icon: Armchair },
   { href: '/inventory', label: 'انبار', icon: Package },
+  { href: '/finance', label: 'مالی', icon: Wallet },
 ];
 /** Inventory sub-navigation mirrors the tabs; every route re-checks access on the server. */
 export const INVENTORY_NAV = [
@@ -32,4 +37,14 @@ export const INVENTORY_NAV = [
   { href: '/inventory/transfers', label: 'انتقال بین شعب', icon: ArrowLeftRight },
   { href: '/inventory/suppliers', label: 'تأمین‌کنندگان', icon: Truck },
   { href: '/inventory/purchase-orders', label: 'سفارش‌های خرید', icon: FileText },
+];
+/** Finance sub-navigation mirrors the tabs; every route re-checks role access on the server. */
+export const FINANCE_NAV = [
+  { href: '/finance/payments', label: 'پرداخت‌ها', icon: Banknote },
+  { href: '/finance/refunds', label: 'استردادها', icon: Receipt },
+  { href: '/finance/cash-registers', label: 'صندوق‌ها', icon: Wallet },
+  { href: '/finance/sessions', label: 'شیفت‌های صندوق', icon: ClipboardList },
+  { href: '/finance/expenses', label: 'هزینه‌ها', icon: FileText },
+  { href: '/finance/reconciliation', label: 'مغایرت‌گیری', icon: Scale },
+  { href: '/finance/reports', label: 'گزارش‌ها', icon: FileText },
 ];

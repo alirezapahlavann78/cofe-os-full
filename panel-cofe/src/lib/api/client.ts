@@ -87,6 +87,25 @@ export async function apiRequest<T>(path: string, init: RequestInit = {}): Promi
     }
   }
 }
+/** Raw-text request for CSV export endpoints (same auth headers as apiRequest). */
+export async function apiText(path: string, init: RequestInit = {}): Promise<string> {
+  const headers = new Headers(init.headers);
+  const cafe = sessionStorage.getItem(selectionKey);
+  if (cafe) headers.set('X-Cafe-Id', cafe);
+  headers.set('X-Cafe-Client', 'web');
+  const res = await fetch(`${process.env.NEXT_PUBLIC_API_BASE ?? ''}${path}`, {
+    ...init,
+    headers,
+    credentials: 'include',
+    cache: 'no-store',
+  });
+  if (!res.ok) {
+    const body = await res.json().catch(() => undefined);
+    throw new ApiError(res.status, body);
+  }
+  return res.text();
+}
+
 export const sessionApi = {
   me: (cafeId?: string) =>
     apiRequest<CurrentUser>(`${auth}/me`, { headers: cafeId ? { 'X-Cafe-Id': cafeId } : {} }),

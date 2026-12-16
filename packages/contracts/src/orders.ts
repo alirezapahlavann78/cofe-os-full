@@ -30,6 +30,8 @@ export const PaymentMethod = {
   WALLET: 'WALLET',
   SNAPP_PAY: 'SNAPP_PAY',
   TARA: 'TARA',
+  CARD: 'CARD',
+  BANK_TRANSFER: 'BANK_TRANSFER',
   OTHER: 'OTHER',
 } as const;
 
@@ -39,6 +41,8 @@ export const PAYMENT_METHODS = [
   PaymentMethod.WALLET,
   PaymentMethod.SNAPP_PAY,
   PaymentMethod.TARA,
+  PaymentMethod.CARD,
+  PaymentMethod.BANK_TRANSFER,
   PaymentMethod.OTHER,
 ] as const;
 

@@ -16,6 +16,7 @@ import {
 import { formatDateFa, toFa } from '@/lib/i18n';
 import { formatMoney } from '@/lib/money';
 import { PAYMENT_METHOD_LABELS } from '@/types/frontend';
+import { OrderPaymentPanel } from '@/components/orders/OrderPayments';
 
 function OrderDetailsPanel({ order: o }: { order: Order }) {
   const money = (v: string) => formatMoney(v, o.currency);
@@ -87,6 +88,7 @@ function OrderDetailsPanel({ order: o }: { order: Order }) {
           {o.rejectionReason && <blockquote>دلیل رد: {o.rejectionReason}</blockquote>}
         </aside>
       </div>
+      <OrderPaymentPanel orderId={o.id} currency={o.currency} />
     </>
   );
 }
