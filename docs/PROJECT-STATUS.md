@@ -1,6 +1,6 @@
 # Cafe OS — project status
 
-**2026-12-12 · Current sprint: 07 — CRM: Customers, Segments, Loyalty & Analytics**
+**2026-12-12 · Current verified main: `677eee8` (S07 PR #7 merged) · Current sprint: 07 — CRM: Customers, Segments, Loyalty & Analytics**
 
 | Milestone | State |
 |---|---|
@@ -10,7 +10,7 @@
 | [Sprint 04](sprints/SPRINT-04-REPORT.md) | Merged (#4); native Prisma verification still BLOCKED |
 | [Sprint 05](sprints/SPRINT-05-REPORT.md) | Merged (#5); native Prisma verification still BLOCKED |
 | [Sprint 06](sprints/SPRINT-06-REPORT.md) | Merged (#6); native Prisma verification still BLOCKED |
-| [Sprint 07](sprints/SPRINT-07-REPORT.md) | Implemented and tested with the isolated adapter; PR/merge status in report |
+| [Sprint 07](sprints/SPRINT-07-REPORT.md) | Merged (#7); native Prisma verification still BLOCKED |
 | Next approved sprint | None. Sprint 08 has not started. |
 
 ## Verified
