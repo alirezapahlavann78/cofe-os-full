@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 
 import type { Checkout, CartLine } from '@cafe/contracts';
-import { BadRequestException, ConflictException } from '@nestjs/common';
+import { BadRequestException, ConflictException, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { Decimal } from '@prisma/client/runtime/library';
 
@@ -79,6 +79,18 @@ export async function placeOrder(repo: OrderRepository, cafeId: string, userId: 
       );
       const total = items.reduce((sum, i) => sum.add(i.subtotal), new Decimal(0));
       if (total.gt('99999999.99')) throw new BadRequestException();
+
+      // Optional CRM attribution: the customer must exist in this cafe and be active.
+      let customerId: string | null = null;
+      if (input.customerId) {
+        const customer = await tx.customer.findFirst({
+          where: { id: input.customerId, cafeId, status: 'ACTIVE' },
+          select: { id: true },
+        });
+        if (!customer) throw new NotFoundException('CUSTOMER_NOT_FOUND');
+        customerId = customer.id;
+      }
+
       const order = await tx.order.create({
         data: {
           cafeId,
@@ -90,6 +102,7 @@ export async function placeOrder(repo: OrderRepository, cafeId: string, userId: 
           requestId,
           requestHash,
           customerNote: customerNote.trim(),
+          customerId,
           paymentMethod,
           currency,
           subtotal: total.toFixed(2),

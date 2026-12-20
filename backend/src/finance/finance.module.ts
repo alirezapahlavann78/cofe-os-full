@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 
+import { CrmModule } from '../crm/crm.module';
 import { PrismaModule } from '../prisma/prisma.module';
 
 import { ExpensesService } from './expenses.service';
@@ -12,7 +13,7 @@ import { RegistersService } from './registers.service';
 import { ReportsService } from './reports.service';
 
 @Module({
-  imports: [PrismaModule],
+  imports: [PrismaModule, CrmModule], // CrmModule → LoyaltyService hooks for payments/refunds
   controllers: [FinanceController, OrderPaymentsController],
   providers: [
     FinanceRepository,

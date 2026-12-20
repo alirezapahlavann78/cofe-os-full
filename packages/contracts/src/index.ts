@@ -23,3 +23,4 @@ export {
 export * from './catalog';
 export * from './finance';
 export * from './inventory';
+export * from './crm';

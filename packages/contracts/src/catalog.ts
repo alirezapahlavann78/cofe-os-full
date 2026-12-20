@@ -95,6 +95,8 @@ export interface Checkout {
   paymentMethod: PaymentMethod;
   currency: string;
   branchId?: string;
+  /** CRM customer attribution (validated server-side against the cafe). */
+  customerId?: string | null;
 }
 export interface PublicMenu {
   cafe: string;

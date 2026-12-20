@@ -51,6 +51,7 @@ export class OrderRepository {
       currency: string;
       paymentMethod: string;
       customerNote: string | null;
+      customerId?: string | null;
       estimatedPreparationTime: number;
       items: Array<{
         productId: string;
@@ -75,6 +76,7 @@ export class OrderRepository {
         currency: data.currency,
         paymentMethod: data.paymentMethod as any,
         customerNote: data.customerNote,
+        customerId: data.customerId ?? null,
         estimatedPreparationTime: data.estimatedPreparationTime,
         items: { create: data.items },
       },

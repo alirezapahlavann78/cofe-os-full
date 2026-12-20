@@ -67,6 +67,10 @@ export class CreateOrderDto {
   @IsString()
   customerNote?: string;
 
+  @IsOptional()
+  @IsString()
+  customerId?: string;
+
   @IsInt()
   @Min(0)
   estimatedPreparationTime!: number;

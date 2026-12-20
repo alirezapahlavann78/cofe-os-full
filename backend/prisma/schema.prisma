@@ -119,6 +119,16 @@ model Cafe {
   financeOperations      FinanceOperation[]
   financeSettings        FinanceSettings?
   auditLogs              AuditLog[]
+  customers              Customer[]
+  customerSegments       CustomerSegment[]
+  loyaltySettings        LoyaltySettings?
+  loyaltyAccounts        LoyaltyAccount[]
+  loyaltyLedger          LoyaltyLedger[]
+  membershipTiers        MembershipTier[]
+  tierHistory            CustomerTierHistory[]
+  rewards                Reward[]
+  rewardRedemptions      RewardRedemption[]
+  crmOperations          CrmOperation[]
 }
 
 model CafeMembership {
@@ -206,6 +216,9 @@ model Order {
   branch       Branch?            @relation(fields: [branchId, cafeId], references: [id, cafeId], onDelete: Restrict)
   consumptions OrderConsumption[]
   payments     Payment[]          @relation("OrderPayments")
+  customerId   String?
+  customer     Customer?          @relation(fields: [customerId, cafeId], references: [id, cafeId], onDelete: Restrict)
+  loyaltyEntries LoyaltyLedger[]
 
   paymentStatus  OrderPaymentStatus @default(UNPAID)
   paidAmount     Decimal            @default(0) @db.Decimal(12, 2)
@@ -213,6 +226,7 @@ model Order {
 
   @@unique([id, cafeId])
   @@unique([cafeId, userId, requestId])
+  @@index([cafeId, customerId, createdAt])
   @@index([cafeId, tableId, status])
   @@index([userId])
   @@index([cafeId])
@@ -1118,6 +1132,8 @@ model Payment {
   completedAt DateTime?
   refunds     Refund[]
 
+  loyaltyEntries LoyaltyLedger[]
+
   @@unique([id, cafeId])
   @@index([cafeId, createdAt])
   @@index([cafeId, orderId])
@@ -1145,6 +1161,8 @@ model Refund {
   approvedAt   DateTime?
   rejectReason String        @default("")
   createdAt    DateTime      @default(now())
+
+  loyaltyEntries LoyaltyLedger[]
 
   @@unique([id, cafeId])
   @@index([cafeId, createdAt])
@@ -1316,4 +1334,237 @@ model AuditLog {
 
   @@index([cafeId, createdAt])
   @@index([cafeId, entityType, entityId])
+}
+
+// ─── Sprint 07 — customers, CRM segmentation and loyalty ───────────────────────
+
+enum CustomerStatus {
+  ACTIVE
+  INACTIVE
+}
+
+enum LoyaltyLedgerType {
+  EARN
+  REDEEM
+  EXPIRE
+  ADJUST
+  REVERSE
+}
+
+enum TierChangeReason {
+  AUTO
+  MANUAL
+}
+
+enum RedemptionStatus {
+  COMPLETED
+  CANCELLED
+}
+
+model Customer {
+  id        String         @id @default(cuid())
+  cafeId    String
+  cafe      Cafe           @relation(fields: [cafeId], references: [id], onDelete: Cascade)
+  name      String
+  phone     String?
+  email     String?
+  notes     String         @default("")
+  tags      String[]       @default([])
+  status    CustomerStatus @default(ACTIVE)
+  createdAt DateTime       @default(now())
+  updatedAt DateTime       @updatedAt
+
+  orders         Order[]
+  tierHistory    CustomerTierHistory[]
+  loyaltyAccount LoyaltyAccount?
+  redemptions    RewardRedemption[]
+
+  @@unique([id, cafeId])
+  @@unique([cafeId, phone])
+  @@index([cafeId, status])
+  @@index([cafeId, createdAt])
+}
+
+model CustomerSegment {
+  id          String   @id @default(cuid())
+  cafeId      String
+  cafe        Cafe     @relation(fields: [cafeId], references: [id], onDelete: Cascade)
+  name        String
+  description String   @default("")
+  conditions  Json
+  isActive    Boolean  @default(true)
+  sortOrder   Int      @default(0)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@unique([id, cafeId])
+  @@index([cafeId, isActive])
+}
+
+model LoyaltySettings {
+  id              String        @id @default(cuid())
+  cafeId          String        @unique
+  cafe            Cafe          @relation(fields: [cafeId], references: [id], onDelete: Cascade)
+  earnRate        Decimal       @default(0) @db.Decimal(12, 4)
+  pointValue      Decimal       @default(0) @db.Decimal(12, 4)
+  minPurchase     Decimal       @default(0) @db.Decimal(12, 2)
+  maxEarnPerOrder Int           @default(0)
+  pendingDays     Int           @default(0)
+  expiryDays      Int           @default(0)
+  updatedAt       DateTime      @updatedAt
+}
+
+model LoyaltyAccount {
+  id            String   @id @default(cuid())
+  cafeId        String
+  cafe          Cafe     @relation(fields: [cafeId], references: [id], onDelete: Cascade)
+  customerId    String
+  customer      Customer @relation(fields: [customerId, cafeId], references: [id, cafeId], onDelete: Restrict)
+  balance       Int      @default(0)
+  earnedTotal   Int      @default(0)
+  redeemedTotal Int      @default(0)
+  expiredTotal  Int      @default(0)
+  reversedTotal Int      @default(0)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  ledger LoyaltyLedger[]
+
+  @@unique([customerId, cafeId])
+  @@unique([id, cafeId])
+  @@index([cafeId])
+}
+
+model LoyaltyLedger {
+  id             String            @id @default(cuid())
+  cafeId         String
+  cafe           Cafe              @relation(fields: [cafeId], references: [id], onDelete: Cascade)
+  customerId     String
+  accountId      String
+  account        LoyaltyAccount    @relation(fields: [accountId, cafeId], references: [id, cafeId], onDelete: Restrict)
+  type           LoyaltyLedgerType
+  points         Int
+  balanceAfter   Int
+  reason         String            @default("")
+  paymentId      String?
+  payment        Payment?          @relation(fields: [paymentId, cafeId], references: [id, cafeId], onDelete: Restrict)
+  refundId       String?
+  refund         Refund?           @relation(fields: [refundId, cafeId], references: [id, cafeId], onDelete: Restrict)
+  orderId        String?
+  order          Order?            @relation(fields: [orderId, cafeId], references: [id, cafeId], onDelete: Restrict)
+  redemptionId   String?
+  redemption     RewardRedemption? @relation(fields: [redemptionId, cafeId], references: [id, cafeId], onDelete: Restrict)
+  sourceLedgerId String?
+  source         LoyaltyLedger?    @relation("LedgerSource", fields: [sourceLedgerId, cafeId], references: [id, cafeId], onDelete: Restrict)
+  children       LoyaltyLedger[]   @relation("LedgerSource")
+  availableAt    DateTime          @default(now())
+  expiresAt      DateTime?
+  actorId        String?
+  requestId      String?
+  createdAt      DateTime          @default(now())
+
+  @@unique([id, cafeId])
+  // EARN dedup is a PARTIAL unique index (migration 20261221000000): REVERSE rows
+  // must accumulate per payment for proportional multi-refund reversals.
+  @@index([cafeId, paymentId, type])
+  @@unique([cafeId, refundId, type])
+  @@index([cafeId, customerId, createdAt])
+  @@index([cafeId, accountId])
+  @@index([cafeId, expiresAt])
+}
+
+model MembershipTier {
+  id           String   @id @default(cuid())
+  cafeId       String
+  cafe         Cafe     @relation(fields: [cafeId], references: [id], onDelete: Cascade)
+  name         String
+  sortOrder    Int      @default(0)
+  minSpend     Decimal  @default(0) @db.Decimal(12, 2)
+  minOrders    Int      @default(0)
+  benefits     Json     @default("[]")
+  validityDays Int      @default(0)
+  isActive     Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  fromHistory CustomerTierHistory[] @relation("FromTier")
+  toHistory   CustomerTierHistory[] @relation("ToTier")
+
+  @@unique([id, cafeId])
+  @@index([cafeId, isActive, sortOrder])
+}
+
+model CustomerTierHistory {
+  id         String          @id @default(cuid())
+  cafeId     String
+  cafe       Cafe            @relation(fields: [cafeId], references: [id], onDelete: Cascade)
+  customerId String
+  customer   Customer        @relation(fields: [customerId, cafeId], references: [id, cafeId], onDelete: Restrict)
+  fromTierId String?
+  fromTier   MembershipTier? @relation("FromTier", fields: [fromTierId, cafeId], references: [id, cafeId], onDelete: Restrict)
+  toTierId   String?
+  toTier     MembershipTier? @relation("ToTier", fields: [toTierId, cafeId], references: [id, cafeId], onDelete: Restrict)
+  reason     TierChangeReason
+  validUntil DateTime?
+  actorId    String?
+  createdAt  DateTime        @default(now())
+
+  @@unique([id, cafeId])
+  @@index([cafeId, customerId, createdAt])
+}
+
+model Reward {
+  id             String    @id @default(cuid())
+  cafeId         String
+  cafe           Cafe      @relation(fields: [cafeId], references: [id], onDelete: Cascade)
+  name           String
+  description    String    @default("")
+  requiredPoints Int
+  stock          Int?
+  isActive       Boolean   @default(true)
+  expiresAt      DateTime?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  redemptions RewardRedemption[]
+
+  @@unique([id, cafeId])
+  @@index([cafeId, isActive])
+}
+
+model RewardRedemption {
+  id          String           @id @default(cuid())
+  cafeId      String
+  cafe        Cafe             @relation(fields: [cafeId], references: [id], onDelete: Cascade)
+  customerId  String
+  customer    Customer         @relation(fields: [customerId, cafeId], references: [id, cafeId], onDelete: Restrict)
+  rewardId    String
+  reward      Reward           @relation(fields: [rewardId, cafeId], references: [id, cafeId], onDelete: Restrict)
+  rewardName  String
+  pointsSpent Int
+  status      RedemptionStatus @default(COMPLETED)
+  cancelledAt DateTime?
+  actorId     String
+  requestId   String
+  createdAt   DateTime         @default(now())
+
+  ledger LoyaltyLedger[]
+
+  @@unique([id, cafeId])
+  @@index([cafeId, customerId])
+  @@index([cafeId, status])
+}
+
+model CrmOperation {
+  id          String   @id @default(cuid())
+  cafeId      String
+  cafe        Cafe     @relation(fields: [cafeId], references: [id], onDelete: Cascade)
+  requestId   String
+  operation   String
+  requestHash String
+  resultId    String
+  createdAt   DateTime @default(now())
+
+  @@unique([cafeId, requestId])
+  @@index([cafeId, createdAt])
 }
