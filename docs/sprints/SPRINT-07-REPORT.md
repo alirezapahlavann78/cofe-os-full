@@ -1,10 +1,10 @@
 # Sprint 07 — CRM: Customers, Segments, Loyalty & Analytics
 
-2026-12-12 · Delivered for review. **Not production-certified.** The 11-sprint roadmap is unchanged; Sprint 08 has not started.
+2026-12-12 · Merged to main as PR #7 (`677eee8`). **Not production-certified.** The 11-sprint roadmap is unchanged; Sprint 08 has not started.
 
 ## Baseline
 
-Branch `arena/4057dc8c-cofe-os-full`, based on verified main `f62d86e` (Sprint 06 PR #6 merged). The Arena session fixes this branch, so the feature is delivered through a PR to main.
+Branch `arena/4057dc8c-cofe-os-full`, based on verified main `f62d86e` (Sprint 06 PR #6 merged); merged to main as PR #7 (`677eee8`). The Arena session fixes this branch, so the feature is delivered through a PR to main.
 
 **BLOCKED (unchanged from S05/S06):** no native Prisma engine is available (`binaries.prisma.sh` fails with TLS disconnect). All verification runs on the WASM driver-adapter client (`driverAdapters` preview feature + `PrismaPg` adapter when `PRISMA_QUERY_ENGINE_LIBRARY` ends in `.wasm`), patched after every `prisma generate` (entry switch to `.prisma/client/wasm.js` + fs-based wasm loader). S07 SQL was applied **once** to disposable local PostgreSQL `cafe_s07_test` (recreate gated by `ALLOW_DISPOSABLE_S07_RECREATE=yes`, seven migrations, triggers verified). It is not in Prisma migration history. Migration deploy/status, native generate/runtime and production deployment are **UNKNOWN**. Do not apply this SQL a second time to the same database.
 
