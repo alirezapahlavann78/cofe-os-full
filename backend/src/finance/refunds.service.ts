@@ -1,5 +1,7 @@
-import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException, Optional } from '@nestjs/common';
 import { Decimal } from '@prisma/client/runtime/library';
+
+import { LoyaltyService } from '../crm/loyalty.service';
 
 import type { FinancePageQuery, RefundApproveDto, RefundDto, RefundRejectDto } from './finance.dto';
 import type { Access } from './finance.policy';
@@ -17,7 +19,11 @@ const REFUND_STATUSES = ['PENDING', 'COMPLETED', 'REJECTED'] as const;
  */
 @Injectable()
 export class RefundsService {
-  constructor(protected readonly repo: FinanceRepository) {}
+  constructor(
+    protected readonly repo: FinanceRepository,
+    /** Injected by FinanceModule via CrmModule; absent in unit tests → hook skipped. */
+    @Optional() protected readonly loyalty?: LoyaltyService,
+  ) {}
 
   private present(r: {
     id: string; paymentId: string; orderId: string; amount: Decimal; currency: string; method: string;
@@ -188,6 +194,14 @@ export class RefundsService {
           },
           requestId: dto.requestId,
         });
+        // Loyalty: proportionally reverse the points this payment earned.
+        if (this.loyalty) {
+          await this.loyalty.onRefundCompleted(tx, access, {
+            refundId: refund.id,
+            paymentId: payment.id,
+            paymentAmount: payment.amount.toFixed(2),
+          });
+        }
         return refund.id;
       }),
     );

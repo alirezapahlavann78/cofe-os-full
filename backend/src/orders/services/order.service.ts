@@ -31,6 +31,7 @@ interface CreateOrderInput {
   currency: string;
   paymentMethod: PaymentMethod;
   customerNote?: string;
+  customerId?: string;
   estimatedPreparationTime: number;
 }
 
@@ -136,6 +137,17 @@ export class OrderService {
 
     if (!discount.isZero() || !deliveryFee.isZero() || total.gt('99999999.99'))
       throw new BadRequestException();
+    // Optional CRM attribution: the customer must exist in this cafe and be active.
+    let customerId: string | null = null;
+    if (input.customerId) {
+      const customer = await this.orderRepository.prisma?.customer.findFirst({
+        where: { id: input.customerId, cafeId: input.cafeId, status: 'ACTIVE' },
+        select: { id: true },
+      });
+      if (!customer) throw new NotFoundException('CUSTOMER_NOT_FOUND');
+      customerId = customer.id;
+    }
+
     const order = await this.orderRepository.create(input.userId, input.cafeId, {
       status: OrderStatus.PENDING,
       subtotal,
@@ -145,6 +157,7 @@ export class OrderService {
       currency: input.currency,
       paymentMethod: input.paymentMethod,
       customerNote: input.customerNote ?? null,
+      customerId,
       estimatedPreparationTime: input.estimatedPreparationTime,
       items: orderItems,
     });

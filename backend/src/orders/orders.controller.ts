@@ -60,6 +60,7 @@ export class OrdersController {
       currency: dto.currency,
       paymentMethod: dto.paymentMethod,
       customerNote: dto.customerNote,
+      customerId: dto.customerId,
       estimatedPreparationTime: dto.estimatedPreparationTime,
     });
 

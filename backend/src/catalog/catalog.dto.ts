@@ -134,6 +134,7 @@ export class CheckoutDto implements Checkout {
   @IsIn(Object.keys(channels)) channel!: Channel;
   @optional() @Length(1, 100) tableId?: string;
   @optional() @Length(1, 100) branchId?: string;
+  @optional() @IsString() @Length(1, 100) customerId?: string;
   @MaxLength(1000) customerNote!: string;
   @IsEnum(PaymentMethod) paymentMethod!: PaymentMethod;
   @currency() currency!: string;

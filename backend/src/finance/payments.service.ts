@@ -1,5 +1,7 @@
-import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException, Optional } from '@nestjs/common';
 import { Decimal } from '@prisma/client/runtime/library';
+
+import { LoyaltyService } from '../crm/loyalty.service';
 
 import type { FinancePageQuery, PaymentDto } from './finance.dto';
 import type { Access } from './finance.policy';
@@ -40,7 +42,11 @@ interface PaymentRow {
 
 @Injectable()
 export class PaymentsService {
-  constructor(protected readonly repo: FinanceRepository) {}
+  constructor(
+    protected readonly repo: FinanceRepository,
+    /** Injected by FinanceModule via CrmModule; absent in unit tests → hook skipped. */
+    @Optional() protected readonly loyalty?: LoyaltyService,
+  ) {}
 
   present(r: PaymentRow) {
     const refundTotal = (r.refunds ?? [])
@@ -158,6 +164,14 @@ export class PaymentsService {
           },
           requestId: dto.requestId,
         });
+        // Loyalty: award points for this completed payment (no-op without settings/customer).
+        if (this.loyalty) {
+          await this.loyalty.onPaymentCompleted(tx, access, {
+            paymentId: payment.id,
+            orderId: order.id,
+            amount: amount.toFixed(2),
+          });
+        }
         return payment.id;
       }),
     );

@@ -15,6 +15,8 @@ import {
   Receipt,
   Banknote,
   Scale,
+  Users,
+  Star,
 } from 'lucide-react';
 export const NAV_ITEMS = [
   { href: '/dashboard', label: 'داشبورد', icon: LayoutDashboard },
@@ -24,6 +26,8 @@ export const NAV_ITEMS = [
   { href: '/pos', label: 'صندوق فروش', icon: ShoppingBasket },
   { href: '/tables', label: 'میزها', icon: Armchair },
   { href: '/inventory', label: 'انبار', icon: Package },
+  { href: '/customers', label: 'مشتریان', icon: Users },
+  { href: '/loyalty', label: 'وفاداری', icon: Star },
   { href: '/finance', label: 'مالی', icon: Wallet },
 ];
 /** Inventory sub-navigation mirrors the tabs; every route re-checks access on the server. */
